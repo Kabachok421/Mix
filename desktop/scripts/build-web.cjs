@@ -9,7 +9,7 @@ const out = path.resolve(__dirname, '..', 'web');
 
 if (!fs.existsSync(path.join(root, 'node_modules'))) {
   console.log('> npm install (корень проекта)');
-  execSync('npm install', { cwd: root, stdio: 'inherit' });
+  execSync('npm install --legacy-peer-deps', { cwd: root, stdio: 'inherit' });
 }
 
 console.log('> vite build');

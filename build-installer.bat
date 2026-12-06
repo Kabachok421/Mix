@@ -6,7 +6,7 @@ where node >nul 2>nul || (echo Node.js не найден. Установите N
 
 echo.
 echo [1/3] Зависимости веб-клиента...
-call npm install || goto :err
+call npm install --legacy-peer-deps || goto :err
 
 echo.
 echo [2/3] Зависимости десктопной оболочки...
