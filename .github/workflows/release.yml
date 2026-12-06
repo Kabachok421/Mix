@@ -42,7 +42,7 @@ jobs:
             electron-${{ runner.os }}-
 
       - name: Install web client deps
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       # Бинарник Electron не качаем при npm install: его всё равно скачает electron-builder при сборке
       - name: Install desktop deps
@@ -114,7 +114,7 @@ jobs:
           java-version: 21
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Build web app
         run: npx vite build
