@@ -1,9 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, User, signInWithPopup, signOut } from 'firebase/auth';
+import { onAuthStateChanged, User, signInWithPopup, signInWithCredential, GoogleAuthProvider, signOut } from 'firebase/auth';
 import { auth, googleProvider, db } from '../lib/firebase';
 import { doc, setDoc, serverTimestamp, getDoc, onSnapshot } from 'firebase/firestore';
 import { UserProfile } from '../types';
 import { p2p } from '../services/p2pFirestore';
+import { isAndroidApp } from '../lib/platform';
 
 interface AuthContextType {
   user: User | null;
@@ -177,6 +178,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async () => {
     try {
+      if (isAndroidApp()) {
+        // Google не разрешает вход внутри окна приложения, поэтому в Android вход делает сама система,
+        // а полученный токен передаём в Firebase
+        const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
+        const result = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = result.credential?.idToken;
+        if (!idToken) throw new Error('Google не вернул данные для входа');
+        await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+        return;
+      }
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
       console.error('Login error:', error);

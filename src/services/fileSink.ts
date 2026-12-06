@@ -4,6 +4,7 @@
 //  3. Память: только маленькие файлы, когда ничего другого нет.
 
 import { TransferError, type Sink } from './p2pCore';
+import { isAndroidApp } from '../lib/platform';
 
 export interface DownloadSink extends Sink {
   kind: 'filesystem' | 'opfs' | 'memory';
@@ -118,6 +119,10 @@ export async function cleanupOpfsLeftovers() {
 
 // Вызывать сразу из обработчика клика: окно «Сохранить как» требует действия пользователя
 export async function openSink(fileName: string, size: number): Promise<DownloadSink> {
+  if (isAndroidApp()) {
+    // Окно приложения не умеет сохранять файлы в «Загрузки»: без этой проверки файл «скачался» бы в никуда
+    throw new TransferError('Сохранение файлов в приложении для Android появится в одном из следующих обновлений. Пока скачайте этот файл на компьютере или в Chrome.', 'sink');
+  }
   const w = window as any;
   if (typeof w.showSaveFilePicker === 'function') {
     try {
