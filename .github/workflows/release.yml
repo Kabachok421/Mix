@@ -18,11 +18,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Номер версии: 1.0, 1.1, ... 1.9, 2.0 и так далее. Считаются только вышедшие релизы,
+  # поэтому упавшие сборки номер не тратят.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.next.outputs.version }} # 1.1.0: для Windows и тега релиза
+      display: ${{ steps.next.outputs.display }} # 1.1: то, что видит пользователь
+      code: ${{ steps.next.outputs.code }} # versionCode для Android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Next version from published releases
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.draft==false) | .tag_name' | node scripts/next-version.mjs | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: version
     runs-on: windows-latest
     timeout-minutes: 40
     env:
-      VERSION: 1.0.${{ github.run_number }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -82,7 +105,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
-          name: Mix ${{ env.VERSION }}
+          name: Mix ${{ needs.version.outputs.display }}
           body: ${{ github.event.head_commit.message }}
           target_commitish: ${{ github.sha }}
           make_latest: true
@@ -96,11 +119,12 @@ jobs:
   # в Settings -> Secrets and variables -> Actions -> Variables создайте переменную ANDROID_ENABLED со значением true.
   android:
     if: ${{ vars.ANDROID_ENABLED == 'true' }}
-    needs: build # Windows-сборка создаёт релиз, к нему же добавляем APK
+    needs: [version, build] # Windows-сборка создаёт релиз, к нему же добавляем APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      VERSION: 1.0.${{ github.run_number }}
+      VERSION: ${{ needs.version.outputs.version }}
+      DISPLAY_VERSION: ${{ needs.version.outputs.display }}
     steps:
       - uses: actions/checkout@v4
 
@@ -126,8 +150,8 @@ jobs:
         run: node android-app/patch-android.mjs
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          VERSION_NAME: ${{ env.VERSION }}
-          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ env.DISPLAY_VERSION }}
+          VERSION_CODE: ${{ needs.version.outputs.code }}
 
       - name: Sync web app into Android project
         run: npx cap sync android
@@ -149,11 +173,11 @@ jobs:
           UNSIGNED=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/mix.pfx" --ks-type PKCS12 --ks-pass env:KS_PASS --out "Mix-$VERSION.apk" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" verify --print-certs "Mix-$VERSION.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/mix.pfx" --ks-type PKCS12 --ks-pass env:KS_PASS --out "Mix-$DISPLAY_VERSION.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --print-certs "Mix-$DISPLAY_VERSION.apk"
           rm -f "$RUNNER_TEMP/mix.pfx"
 
       - name: Attach APK to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "v$VERSION" "Mix-$VERSION.apk" --clobber
+        run: gh release upload "v$VERSION" "Mix-$DISPLAY_VERSION.apk" --clobber
