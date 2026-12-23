@@ -21,6 +21,7 @@ import { NotificationSettings } from './components/NotificationSettings';
 import SettingsPanel from './components/SettingsPanel';
 import { MiniProfile, MiniProfileTab } from './components/MiniProfile';
 import { useUpdater } from './hooks/useUpdater';
+import { AndroidUpdatePrompt } from './components/AndroidUpdatePrompt';
 import { notificationService } from './services/notificationService';
 import { chatService } from './services/chatService';
 import { UserProfile } from './types';
@@ -299,6 +300,8 @@ export default function App() {
           </>
         )}
       </AnimatePresence>
+
+      <AndroidUpdatePrompt />
 
       <AnimatePresence>
         {showMiniProfile && profileBarRef.current && (

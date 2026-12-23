@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { RefreshCw, Download, RotateCw, CheckCircle2, AlertTriangle, Loader2, Sparkles } from 'lucide-react';
 import { UpdaterApi } from '../hooks/useUpdater';
+import { isAndroidApp } from '../lib/platform';
 import { UpdateCalendar } from './UpdateCalendar';
 import { cn } from '../lib/utils';
 
@@ -94,13 +95,13 @@ export function UpdateSettings({
           {phase === 'available' && (
             <button type="button" onClick={updater.download} className={primaryBtn}>
               <Download className="w-4 h-4" />
-              Download
+              {isAndroidApp() ? 'Обновить' : 'Download'}
             </button>
           )}
           {phase === 'downloaded' && (
             <button type="button" onClick={updater.restart} className={primaryBtn}>
               <RotateCw className="w-4 h-4" />
-              Restart
+              {isAndroidApp() ? 'Установить' : 'Restart'}
             </button>
           )}
           {(phase === 'idle' || phase === 'uptodate' || phase === 'error' || phase === 'checking') && (
@@ -134,7 +135,9 @@ export function UpdateSettings({
 
       {updater.supported && (
         <p className="text-[11px] text-gray-400 dark:text-gray-500">
-          Приложение само проверяет обновления в фоне. Скачиваются только изменившиеся части.
+          {isAndroidApp()
+            ? 'Приложение само проверяет обновления на GitHub. Новая версия скачивается целиком, затем сразу открывается установка Android.'
+            : 'Приложение само проверяет обновления в фоне. Скачиваются только изменившиеся части.'}
         </p>
       )}
     </div>

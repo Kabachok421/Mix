@@ -47,6 +47,7 @@ const perms = [
   'android.permission.MODIFY_AUDIO_SETTINGS',
   'android.permission.CAMERA',
   'android.permission.POST_NOTIFICATIONS',
+  'android.permission.REQUEST_INSTALL_PACKAGES', // установка скачанных обновлений приложения
 ];
 const add = perms.filter((p) => !man.includes(`"${p}"`)).map((p) => `    <uses-permission android:name="${p}" />`);
 const features = ['android.hardware.camera', 'android.hardware.microphone']
@@ -90,5 +91,49 @@ const copyDir = (from, to) => {
   }
 };
 copyDir(ownRes, resDir);
+
+// 6. Установка обновлений: маленький плагин ApkInstaller, регистрация в MainActivity и доступ к папке кэша для установщика
+const javaRoot = path.join(mainDir, 'java');
+const findFile = (dir, name) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      const r = findFile(full, name);
+      if (r) return r;
+    } else if (e.name === name) return full;
+  }
+  return null;
+};
+const mainActivity = fs.existsSync(javaRoot) ? findFile(javaRoot, 'MainActivity.java') : null;
+if (!mainActivity) fail('в проекте не нашёлся MainActivity.java');
+const pkg = /package\s+([\w.]+)\s*;/.exec(read(mainActivity));
+if (!pkg) fail('в MainActivity.java не нашлась строка package');
+const javaDir = path.dirname(mainActivity);
+write(path.join(javaDir, 'ApkInstallerPlugin.java'), read(path.join(here, 'ApkInstallerPlugin.java')).replace(/__PACKAGE__/g, pkg[1]));
+write(
+  mainActivity,
+  `package ${pkg[1]};
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ApkInstallerPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+`
+);
+const xmlDir = path.join(resDir, 'xml');
+fs.mkdirSync(xmlDir, { recursive: true });
+const fpPath = path.join(xmlDir, 'file_paths.xml');
+let fp = fs.existsSync(fpPath) ? read(fpPath) : '<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n</paths>\n';
+if (!/<cache-path\b/.test(fp)) {
+  if (!fp.includes('</paths>')) fail('в file_paths.xml нет </paths>');
+  fp = fp.replace('</paths>', '    <cache-path name="mix_cache" path="." />\n</paths>');
+}
+write(fpPath, fp);
 
 console.log(`Android настроен: версия ${versionName} (${versionCode}), разрешения, иконка, вход через Google.`);

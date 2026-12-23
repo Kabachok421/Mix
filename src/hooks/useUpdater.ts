@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatVersion } from '../lib/version';
 
 // Состояние автообновления. Приходит из приложения Mix для Windows (мост window.mixUpdater из preload).
 // В браузере моста нет: supported = false, раздел «Обновления» скрыт.
@@ -56,9 +57,14 @@ export function useUpdater(): UpdaterApi {
     };
   }, [bridge]);
 
+  // Внутри версия хранится как 1.2.0, пользователю показываем 1.2
+  const shown: UpdaterState | null = state
+    ? { ...state, currentVersion: formatVersion(state.currentVersion), version: state.version ? formatVersion(state.version) : undefined }
+    : null;
+
   return {
     supported: !!bridge,
-    state,
+    state: shown,
     check: () => bridge?.check(),
     download: () => bridge?.download(),
     restart: () => bridge?.restart(),
