@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { notificationService, NotificationSettings as SettingsType } from '../services/notificationService';
 import { Bell, BellOff, Volume2, VolumeX, MessageSquare, Check, Sparkles, Music, Upload, Play, Trash2 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { isAndroidApp } from '../lib/platform';
 
 export function NotificationSettings() {
   const [settings, setSettings] = useState<SettingsType>(notificationService.getSettings());
@@ -134,7 +135,8 @@ export function NotificationSettings() {
           </div>
         </div>
 
-        {/* Свой звук уведомления */}
+        {/* Свой звук уведомления (в Android его нет: в фоне всегда играет системный) */}
+        {!isAndroidApp() && (
         <div className="p-3 rounded-2xl border border-gray-200 dark:border-[#333] space-y-2.5">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-amber-500/10 text-amber-600 dark:text-amber-400">
@@ -175,6 +177,33 @@ export function NotificationSettings() {
             MP3, WAV, OGG или M4A, до 10 секунд и 2 МБ. Звук хранится на этом устройстве и слышен только вам.
           </p>
         </div>
+        )}
+
+        {isAndroidApp() && (
+          <label className="flex items-center justify-between p-3 rounded-2xl border border-gray-200 dark:border-[#333] cursor-pointer gap-3">
+            <span className="min-w-0">
+              <span className="block text-xs md:text-sm font-medium text-gray-900 dark:text-gray-100">Работа в фоне</span>
+              <span className="block text-[11px] text-gray-500 dark:text-gray-400">Сообщения и файлы приходят, пока Mix свёрнут. Не смахивайте его из списка приложений.</span>
+            </span>
+            <input
+              type="checkbox"
+              className="sr-only peer"
+              checked={settings.backgroundEnabled}
+              onChange={(e) => {
+                notificationService.saveSettings({ backgroundEnabled: e.target.checked });
+                setSettings(notificationService.getSettings());
+                notificationService.applyBackground();
+              }}
+            />
+            <span
+              aria-hidden
+              className={cn(
+                "relative h-6 w-11 shrink-0 rounded-full transition-colors after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-md after:transition-transform",
+                settings.backgroundEnabled ? "bg-[#5A5A40] dark:bg-[#A0A080] after:translate-x-5" : "bg-gray-300 dark:bg-gray-700"
+              )}
+            />
+          </label>
+        )}
 
         {/* Системные уведомления браузера */}
         <div 
@@ -195,7 +224,7 @@ export function NotificationSettings() {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <p className="text-xs md:text-sm font-medium text-gray-900 dark:text-gray-100">Уведомления браузера</p>
+                <p className="text-xs md:text-sm font-medium text-gray-900 dark:text-gray-100">{isAndroidApp() ? 'Системные уведомления' : 'Уведомления браузера'}</p>
                 {permission === 'granted' && (
                   <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 rounded font-medium">Включено</span>
                 )}

@@ -47,9 +47,21 @@ const perms = [
   'android.permission.MODIFY_AUDIO_SETTINGS',
   'android.permission.CAMERA',
   'android.permission.POST_NOTIFICATIONS',
+  'android.permission.FOREGROUND_SERVICE', // работа в фоне
+  'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
   'android.permission.REQUEST_INSTALL_PACKAGES', // установка скачанных обновлений приложения
 ];
 const add = perms.filter((p) => !man.includes(`"${p}"`)).map((p) => `    <uses-permission android:name="${p}" />`);
+// Android 10 и старше: запись скачанных файлов в «Документы»
+if (!man.includes('"android.permission.WRITE_EXTERNAL_STORAGE"')) {
+  add.push('    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />');
+}
+if (!man.includes('"android.permission.READ_EXTERNAL_STORAGE"')) {
+  add.push('    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />');
+}
+if (!/android:requestLegacyExternalStorage=/.test(man)) {
+  man = man.replace(/<application\b/, '<application\n        android:requestLegacyExternalStorage="true"');
+}
 const features = ['android.hardware.camera', 'android.hardware.microphone']
   .filter((f) => !man.includes(`"${f}"`))
   .map((f) => `    <uses-feature android:name="${f}" android:required="false" />`);
@@ -60,6 +72,16 @@ if (add.length || features.length) {
 if (!/android:windowSoftInputMode=/.test(man)) {
   if (!/<activity\b/.test(man)) fail('в AndroidManifest.xml нет <activity>');
   man = man.replace(/<activity\b/, '<activity\n            android:windowSoftInputMode="adjustResize"');
+}
+if (!man.includes('.MixService')) {
+  if (!man.includes('</application>')) fail('в AndroidManifest.xml нет </application>');
+  man = man.replace(
+    '</application>',
+    `    <service android:name=".MixService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Receiving messages and files without a push server" />
+        </service>
+    </application>`
+  );
 }
 write(manPath, man);
 
@@ -109,7 +131,9 @@ if (!mainActivity) fail('в проекте не нашёлся MainActivity.java
 const pkg = /package\s+([\w.]+)\s*;/.exec(read(mainActivity));
 if (!pkg) fail('в MainActivity.java не нашлась строка package');
 const javaDir = path.dirname(mainActivity);
-write(path.join(javaDir, 'ApkInstallerPlugin.java'), read(path.join(here, 'ApkInstallerPlugin.java')).replace(/__PACKAGE__/g, pkg[1]));
+for (const name of ['ApkInstallerPlugin.java', 'MixNativePlugin.java', 'MixService.java']) {
+  write(path.join(javaDir, name), read(path.join(here, name)).replace(/__PACKAGE__/g, pkg[1]));
+}
 write(
   mainActivity,
   `package ${pkg[1]};
@@ -121,6 +145,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ApkInstallerPlugin.class);
+        registerPlugin(MixNativePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

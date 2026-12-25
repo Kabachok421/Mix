@@ -96,7 +96,7 @@ export default function ChatListItem({ chat, otherUser, isActive, onClick }: Cha
       if (avatar) {
         return (
           <div className="relative">
-            <img src={avatar} alt={chat.groupName} className="w-12 h-12 rounded-2xl object-cover shadow-sm shrink-0" />
+            <img src={avatar} alt={chat.groupName} className="mix-avatar w-12 h-12 rounded-2xl object-cover shadow-sm shrink-0" />
             <div className="absolute -bottom-1 -right-1 p-0.5 rounded-full bg-blue-500 text-white shadow-sm">
               <Users className="w-2.5 h-2.5" />
             </div>

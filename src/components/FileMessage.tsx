@@ -120,7 +120,7 @@ function ReceiverFile({ message, chatId }: { message: Message; chatId: string })
       </>
     );
   } else if (state.phase === 'saved') {
-    status = <p className="opacity-80">{state.savedTo === 'disk' ? 'Сохранено на устройстве' : 'Файл сохранён в «Загрузки»'}</p>;
+    status = <p className="opacity-80">{state.savedTo === 'documents' ? 'Сохранено: Документы → Mix' : state.savedTo === 'disk' ? 'Сохранено на устройстве' : 'Файл сохранён в «Загрузки»'}</p>;
   } else {
     status = (
       <>

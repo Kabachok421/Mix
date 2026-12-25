@@ -76,7 +76,8 @@ function SliderRow({
         max={max}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-blue-500"
+        className="mix-range w-full"
+        style={{ '--fill': `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties}
       />
     </label>
   );

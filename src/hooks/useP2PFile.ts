@@ -9,7 +9,7 @@ export type P2PState =
   | { phase: 'idle' }
   | { phase: 'connecting' }
   | { phase: 'transferring'; received: number; total: number; speed: number }
-  | { phase: 'saved'; previewUrl: string | null; savedTo: 'disk' | 'downloads' }
+  | { phase: 'saved'; previewUrl: string | null; savedTo: 'disk' | 'downloads' | 'documents' }
   | { phase: 'error'; message: string; received: number; resumable: boolean };
 
 interface Job {
@@ -88,7 +88,7 @@ function startDownload(chatId: string, msg: Message) {
       const sink = job.sink;
       const blob = await sink.close();
       if (sink.kind !== 'filesystem' && blob) saveToDownloads(blob, fileName);
-      setState(job, { phase: 'saved', previewUrl: blob ? URL.createObjectURL(blob) : null, savedTo: sink.kind === 'filesystem' ? 'disk' : 'downloads' });
+      setState(job, { phase: 'saved', previewUrl: sink.previewUrl ?? (blob ? URL.createObjectURL(blob) : null), savedTo: sink.kind === 'android' ? 'documents' : sink.kind === 'filesystem' ? 'disk' : 'downloads' });
       job.sink = undefined;
     } catch (err: any) {
       const code = err instanceof TransferError ? err.code : undefined;

@@ -94,7 +94,6 @@ export default function SetupProfile({ onComplete, fullPage = true }: { onComple
         isHidden,
         uid: user.uid,
         displayName: user.displayName || 'Anonymous',
-        email: user.email || null,
         status: 'online',
         lastSeen: serverTimestamp()
       };

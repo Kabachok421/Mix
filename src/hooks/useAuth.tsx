@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, User, signInWithPopup, signInWithCredential, GoogleAuthProvider, signOut } from 'firebase/auth';
 import { auth, googleProvider, db } from '../lib/firebase';
-import { doc, setDoc, serverTimestamp, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, getDoc, onSnapshot, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { UserProfile } from '../types';
+import { accountRef, ensureAccount, migrateAllAccounts } from '../services/account';
 import { p2p } from '../services/p2pFirestore';
 import { isAndroidApp } from '../lib/platform';
 
@@ -46,25 +47,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // We don't await getDoc here to block onSnapshot, we just let it fetch
           getDoc(userRef).then(async docSnap => {
             if (!docSnap.exists()) {
-              const newFriendCode = (Date.now().toString(36).substring(4) + Math.random().toString(36).substring(2, 6)).toUpperCase();
               await setDoc(userRef, {
                 uid: user.uid,
-                email: user.email || null,
                 displayName: user.displayName || 'Anonymous',
                 photoURL: user.photoURL || '',
                 lastSeen: serverTimestamp(),
                 status: 'online',
-                username: '',
-                friendCode: newFriendCode
+                username: ''
               });
             } else {
-               const data = docSnap.data();
-               const updates: any = { status: 'online', lastSeen: serverTimestamp() };
-               if (!data.friendCode) {
-                 updates.friendCode = (Date.now().toString(36).substring(4) + Math.random().toString(36).substring(2, 6)).toUpperCase();
-               }
-               await setDoc(userRef, updates, { merge: true });
+              await setDoc(userRef, { status: 'online', lastSeen: serverTimestamp() }, { merge: true });
             }
+            await ensureAccount(user.uid, user.email);
+            if (user.email === 'kko593764@gmail.com') await migrateAllAccounts();
           }).catch(err => {
             console.error("Failed to sync user details:", err);
           });
@@ -86,9 +81,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     
     // Subscribe to profile changes
     const userRef = doc(db, 'users', user.uid);
+    // Код друга хранится отдельно: добавляем его к своему профилю
+    const unsubscribeAccount = onSnapshot(accountRef(user.uid), (snap) => {
+      const friendCode = snap.data()?.friendCode;
+      accountCode = friendCode;
+      if (friendCode) setProfile((p) => (p ? { ...p, friendCode } : p));
+    }, (error) => console.warn('Account snapshot error:', error));
+    let accountCode: string | undefined;
     const unsubscribeProfile = onSnapshot(userRef, (doc) => {
       if (doc.exists()) {
-        setProfile({ uid: doc.id, ...doc.data() } as UserProfile);
+        setProfile({ uid: doc.id, ...doc.data(), ...(accountCode ? { friendCode: accountCode } : {}) } as UserProfile);
       } else {
         setProfile(null); 
       }
@@ -166,6 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       unsubscribeProfile();
+      unsubscribeAccount();
       clearInterval(pingInterval);
       if (hiddenTimer) clearTimeout(hiddenTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -199,9 +202,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     p2p.host.stopAll(); // после выхода файлы больше никому не раздаются
     if (user) {
       const userRef = doc(db, 'users', user.uid);
-      await setDoc(userRef, { status: 'offline', lastSeen: serverTimestamp() }, { merge: true });
+      // Без интернета запись не подтвердится, поэтому выход не ждёт её дольше двух секунд
+      await Promise.race([
+        setDoc(userRef, { status: 'offline', lastSeen: serverTimestamp() }, { merge: true }).catch(console.warn),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
     }
     await signOut(auth);
+    // Стираем сохранённую переписку: следующий вошедший на этом устройстве не должен её получить
+    try {
+      await terminate(db);
+      await clearIndexedDbPersistence(db);
+    } catch (e) {
+      console.warn('Не удалось очистить сохранённые данные:', e);
+    }
+    window.location.reload();
   };
 
   return (

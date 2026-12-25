@@ -419,3 +419,40 @@ html.ocean {
     scrollbar-color: var(--sb-thumb) transparent;
   }
 }
+
+/* Ползунки в стиле приложения: цвет темы, стеклянная дорожка. --fill задаёт закрашенную часть. */
+:root { --mix-accent: #5A5A40; }
+html.dark { --mix-accent: #A0A080; }
+html.ocean { --mix-accent: #22d3ee; }
+
+.mix-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+.mix-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--mix-accent) var(--fill, 0%), rgb(127 127 127 / 0.25) var(--fill, 0%));
+}
+.mix-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--mix-accent);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  transition: transform 0.12s;
+}
+.mix-range:active::-webkit-slider-thumb { transform: scale(1.2); }
+.mix-range::-moz-range-track { height: 6px; border-radius: 999px; background: rgb(127 127 127 / 0.25); }
+.mix-range::-moz-range-progress { height: 6px; border-radius: 999px; background: var(--mix-accent); }
+.mix-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--mix-accent); }
+
+/* Нет связи: аватарки размыты */
+.mix-avatar { transition: filter 0.4s; }
+html.net-offline .mix-avatar { filter: blur(4px); }

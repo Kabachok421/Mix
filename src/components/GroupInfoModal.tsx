@@ -53,7 +53,7 @@ export const GroupInfoModal: React.FC<GroupInfoModalProps> = ({ chat, onClose, o
   // Load users to add when modal opens
   useEffect(() => {
     if (showAddMembers && user) {
-      chatService.getAllUsers().then(users => {
+      chatService.getFriends(user.uid).then(users => {
         if (users) {
           const notInGroup = users.filter(u => !chat.participantIds.includes(u.uid) && !u.isHidden);
           setAvailableUsers(notInGroup);

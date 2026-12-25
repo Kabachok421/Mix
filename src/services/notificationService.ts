@@ -1,4 +1,6 @@
 import { soundStore } from '../lib/soundStore';
+import { isAndroidApp } from '../lib/platform';
+import { MixNative } from './androidNative';
 
 // Notification Service for Mix Messenger
 // Handles audio chimes, desktop browser notifications, in-app banners, and tab title flashing.
@@ -7,6 +9,7 @@ export interface NotificationSettings {
   soundEnabled: boolean;
   desktopEnabled: boolean;
   inAppBannerEnabled: boolean;
+  backgroundEnabled: boolean; // Android: не засыпать, когда приложение свёрнуто
   customSoundName: string | null; // имя загруженного пользователем звука (сам файл хранится в IndexedDB)
 }
 
@@ -20,6 +23,7 @@ class NotificationService {
     soundEnabled: true,
     desktopEnabled: true,
     inAppBannerEnabled: true,
+    backgroundEnabled: true,
     customSoundName: null,
   };
 
@@ -30,7 +34,13 @@ class NotificationService {
   private titleFlashInterval: NodeJS.Timeout | null = null;
   private inAppNotificationListeners: Array<(notif: InAppNotification) => void> = [];
 
+  private androidPermission: NotificationPermission = 'denied';
+  private openChat: ((chatId: string) => void) | null = null;
+
   constructor() {
+    if (isAndroidApp()) {
+      MixNative.status().then((r) => (this.androidPermission = r.status)).catch(console.warn);
+    }
     this.loadSettings();
     void this.restoreCustomSound();
     this.originalTitle = document.title || 'Mix Messenger';
@@ -140,7 +150,7 @@ class NotificationService {
   }
 
   private async restoreCustomSound(): Promise<void> {
-    if (!this.settings.customSoundName) return;
+    if (isAndroidApp() || !this.settings.customSoundName) return;
     try {
       const stored = await soundStore.load();
       if (!stored) {
@@ -256,15 +266,24 @@ class NotificationService {
   }
 
   public isDesktopNotificationSupported(): boolean {
-    return typeof window !== 'undefined' && 'Notification' in window;
+    return isAndroidApp() || (typeof window !== 'undefined' && 'Notification' in window);
   }
 
   public getPermissionStatus(): NotificationPermission {
+    if (isAndroidApp()) return this.androidPermission;
     if (!this.isDesktopNotificationSupported()) return 'denied';
     return Notification.permission;
   }
 
   public async requestPermission(): Promise<NotificationPermission> {
+    if (isAndroidApp()) {
+      try {
+        this.androidPermission = (await MixNative.ask()).status;
+      } catch (e) {
+        console.warn('Error requesting notification permission:', e);
+      }
+      return this.androidPermission;
+    }
     if (!this.isDesktopNotificationSupported()) return 'denied';
     try {
       const permission = await Notification.requestPermission();
@@ -299,6 +318,36 @@ class NotificationService {
     }
   }
 
+  // Android: запуск фоновой работы и переход в чат по нажатию на уведомление. Возвращает отмену.
+  public startAndroidSession(onOpenChat: (chatId: string) => void): () => void {
+    if (!isAndroidApp()) return () => {};
+    this.openChat = onOpenChat;
+    const sync = () => {
+      if (document.hidden) return;
+      // Разрешение могли поменять в настройках телефона
+      MixNative.status().then((r) => (this.androidPermission = r.status)).catch(console.warn);
+      this.applyBackground();
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    const listener = MixNative.addListener('open', ({ chatId }) => this.openChat?.(chatId));
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      void listener.then((h) => h.remove());
+      MixNative.stopBackground().catch(console.warn);
+    };
+  }
+
+  public applyBackground() {
+    if (!isAndroidApp()) return;
+    const call = this.settings.backgroundEnabled ? MixNative.startBackground() : MixNative.stopBackground();
+    call.catch(console.warn);
+  }
+
+  public clearSystemNotification(chatId: string) {
+    if (isAndroidApp()) MixNative.clear({ chatId }).catch(console.warn);
+  }
+
   // In-app notifications listener
   public onInAppNotification(callback: (notif: InAppNotification) => void) {
     this.inAppNotificationListeners.push(callback);
@@ -326,8 +375,11 @@ class NotificationService {
       return;
     }
 
-    // Play full chime
-    this.playNotificationSound('incoming');
+    this.openChat = onOpenChat;
+
+    // Android, приложение свёрнуто: звук даёт само системное уведомление
+    const androidHidden = isAndroidApp() && document.hidden;
+    if (!androidHidden) this.playNotificationSound('incoming');
 
     // If window is not focused or hidden, flash tab title
     if (!isWindowFocused) {
@@ -335,7 +387,9 @@ class NotificationService {
     }
 
     // Trigger Browser Desktop Notification if enabled and allowed
-    if (this.settings.desktopEnabled && this.isDesktopNotificationSupported() && Notification.permission === 'granted') {
+    if (androidHidden && this.settings.desktopEnabled) {
+      MixNative.show({ chatId, title: senderName, body: text, sound: this.settings.soundEnabled }).catch(console.warn);
+    } else if (!isAndroidApp() && this.settings.desktopEnabled && this.isDesktopNotificationSupported() && Notification.permission === 'granted') {
       try {
         const notif = new Notification(senderName, {
           body: text,

@@ -12,8 +12,10 @@ import {
   getDoc,
   setDoc,
   deleteDoc,
-  limit
+  limit,
+  writeBatch
 } from 'firebase/firestore';
+import { accountRef, codeRef, isFriendCode } from './account';
 import { db, auth, handleFirestoreError } from '../lib/firebase';
 import { Chat, Message, UserProfile, ChangelogItem } from '../types';
 import { sanitizeEmbed } from '../lib/linkUtils';
@@ -351,47 +353,44 @@ export const chatService = {
   },
 
   // Search users by username
-    searchUsers: async (searchTerm: string, currentUserId: string) => {
+    // Найти человека можно только по точному коду друга
+    searchUsers: async (input: string, currentUserId: string) => {
+    const code = input.trim().toUpperCase();
+    if (!isFriendCode(code)) return [];
     try {
-      const q = query(
-        collection(db, 'users'),
-        where('username', '>=', searchTerm),
-        where('username', '<=', searchTerm + '\uf8ff'),
-        limit(10)
-      );
-      
-      const snapshot = await getDocs(q);
-      let users = snapshot.docs
-        .map(doc => ({ uid: doc.id, ...doc.data() } as UserProfile))
-        .filter(u => u.uid !== currentUserId && !u.isHidden);
-
-      // Also search by exact friend code
-      const friendCodeQuery = query(
-        collection(db, 'users'),
-        where('friendCode', '==', searchTerm.trim().toUpperCase()),
-        limit(1)
-      );
-      const friendCodeSnapshot = await getDocs(friendCodeQuery);
-      friendCodeSnapshot.docs.forEach(doc => {
-        const u = { uid: doc.id, ...doc.data() } as UserProfile;
-        if (u.uid !== currentUserId) {
-          if (!users.find(existing => existing.uid === u.uid)) {
-            users.push(u);
-          }
-        }
-      });
-
-      return users;
+      const uid = (await getDoc(codeRef(code))).data()?.uid as string | undefined;
+      if (!uid || uid === currentUserId) return [];
+      const snap = await getDoc(doc(db, 'users', uid));
+      return snap.exists() ? [{ uid: snap.id, ...snap.data() } as UserProfile] : [];
     } catch (error) {
-      handleFirestoreError(error, 'list', 'users');
+      handleFirestoreError(error, 'get', 'friendCodes');
     }
   },
 
+  // Друзья: те, с кем уже есть личный чат. Только их можно добавлять в группы.
+  getFriends: async (userId: string) => {
+    try {
+      const chats = await getDocs(query(collection(db, 'chats'), where('participantIds', 'array-contains', userId)));
+      const ids = new Set<string>();
+      chats.docs.forEach(c => {
+        const data = c.data();
+        if (!data.isGroup) (data.participantIds as string[]).forEach(id => id !== userId && ids.add(id));
+      });
+      const snaps = await Promise.all([...ids].map(id => getDoc(doc(db, 'users', id))));
+      return snaps.filter(s => s.exists()).map(s => ({ uid: s.id, ...s.data() } as UserProfile));
+    } catch (error) {
+      handleFirestoreError(error, 'list', 'chats');
+    }
+  },
+
+  // Только для админ-панели: правила не дают остальным читать список пользователей
   getAllUsers: async () => {
     try {
-      const q = query(collection(db, 'users'), limit(500));
-      const snapshot = await getDocs(q);
-      return snapshot.docs.map(doc => ({ uid: doc.id, ...doc.data() } as UserProfile));
+      const snapshot = await getDocs(query(collection(db, 'users'), limit(500)));
+      return await Promise.all(snapshot.docs.map(async d => {
+        const account = await getDoc(accountRef(d.id));
+        return { uid: d.id, ...d.data(), ...account.data() } as UserProfile;
+      }));
     } catch (error) {
       handleFirestoreError(error, 'list', 'users');
     }
@@ -521,8 +520,12 @@ export const chatService = {
 
   deleteUserAdmin: async (userId: string) => {
     try {
-      const userRef = doc(db, 'users', userId);
-      await deleteDoc(userRef);
+      const code = (await getDoc(accountRef(userId))).data()?.friendCode;
+      const batch = writeBatch(db);
+      if (code && isFriendCode(code)) batch.delete(codeRef(code));
+      batch.delete(accountRef(userId));
+      batch.delete(doc(db, 'users', userId));
+      await batch.commit();
     } catch (error) {
       handleFirestoreError(error, 'delete', `users/${userId}`);
     }

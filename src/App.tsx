@@ -3,6 +3,8 @@ import { useAuth } from './hooks/useAuth';
 import { useTheme } from './hooks/useTheme';
 import Login from './components/Login';
 import ChatList from './components/ChatList';
+import { NetworkTitle } from './components/NetworkTitle';
+import { watchConnection } from './hooks/useConnection';
 import ChatWindow from './components/ChatWindow';
 import UserSearch from './components/UserSearch';
 import SetupProfile from './components/SetupProfile';
@@ -51,12 +53,22 @@ export default function App() {
 
   const lastKnownTimestampsRef = useRef<Record<string, number>>({});
   const isInitialLoadRef = useRef(true);
+  const startedAtRef = useRef(Date.now());
   const userProfilesCacheRef = useRef<Record<string, UserProfile>>({});
 
   // When activeChatId changes or window gets focus, clear title flashing
   useEffect(() => {
     notificationService.clearTitleFlash();
+    if (activeChatId) notificationService.clearSystemNotification(activeChatId);
   }, [activeChatId]);
+
+  useEffect(() => (user?.uid ? watchConnection(user.uid) : undefined), [user?.uid]);
+
+  // Android: фоновая работа, пока пользователь вошёл в аккаунт
+  useEffect(() => {
+    if (!user?.uid) return;
+    return notificationService.startAndroidSession((id) => setActiveChatId(id));
+  }, [user?.uid]);
 
   // Global listener for incoming messages to trigger notifications
   useEffect(() => {
@@ -78,7 +90,8 @@ export default function App() {
         const chatTime = chat.updatedAt ? chat.updatedAt.toMillis() : 0;
         const prevTime = lastKnownTimestampsRef.current[chat.id] || 0;
 
-        if (chatTime > prevTime) {
+        // Первый снимок может прийти из сохранённой копии: о сообщениях, пришедших до запуска, не уведомляем
+        if (chatTime > prevTime && chatTime > startedAtRef.current - 60_000) {
           lastKnownTimestampsRef.current[chat.id] = chatTime;
 
           // Check if this was sent by someone else
@@ -177,7 +190,7 @@ export default function App() {
           activeChatId ? "hidden sm:flex" : "flex"
         )}>
           <div className="p-6 flex items-center justify-between">
-            <h1 className="text-2xl font-serif text-[#1a1a1a] dark:text-white">Mix</h1>
+            <h1 className="text-xl font-serif text-[#1a1a1a] dark:text-white min-w-0 overflow-hidden leading-9"><NetworkTitle>Mix</NetworkTitle></h1>
             <div className="flex items-center gap-1.5">
                <button 
                   onClick={() => setShowCreateGroup(true)}
@@ -286,7 +299,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[95%] max-w-sm md:max-w-4xl max-h-[90vh] flex flex-col glass-panel rounded-[32px] z-[101] overflow-hidden"
+              className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[95%] max-w-sm md:max-w-4xl max-h-[90vh] flex flex-col glass-panel rounded-[32px] z-[101] overflow-hidden max-md:w-full max-md:max-w-none max-md:max-h-none max-md:rounded-none"
             >
               <SettingsPanel
                 theme={theme}

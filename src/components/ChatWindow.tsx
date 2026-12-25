@@ -1,3 +1,4 @@
+import { NetworkTitle } from './NetworkTitle';
 import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { chatService } from '../services/chatService';
@@ -588,7 +589,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
     }
     if (avatar) {
       return (
-        <img src={avatar} alt={currentChat?.groupName} className="w-10 h-10 rounded-2xl object-cover shadow-sm shrink-0" />
+        <img src={avatar} alt={currentChat?.groupName} className="mix-avatar w-10 h-10 rounded-2xl object-cover shadow-sm shrink-0" />
       );
     }
     return (
@@ -717,6 +718,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
             <h2 className="font-medium text-[#1a1a1a] dark:text-white transition-colors truncate">
               {isGroup ? (currentChat.groupName || 'Групповой чат') : (otherUser ? <UserName user={otherUser} /> : 'Переписка')}
             </h2>
+            <NetworkTitle>
             <AnimatePresence mode="wait">
               {isGroup ? (
                 <div className="text-[10px] text-gray-400 font-sans font-medium uppercase tracking-wider flex items-center gap-1.5">
@@ -754,6 +756,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
                 </motion.div>
               )}
             </AnimatePresence>
+            </NetworkTitle>
           </div>
         </div>
         <div className="relative flex items-center">

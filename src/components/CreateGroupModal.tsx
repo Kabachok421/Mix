@@ -40,7 +40,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ onClose, onG
   useEffect(() => {
     if (!user) return;
     setIsLoadingUsers(true);
-    chatService.getAllUsers()
+    chatService.getFriends(user.uid)
       .then((users) => {
         if (users) {
           // Filter out current user and hidden users
@@ -302,7 +302,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ onClose, onG
                   </div>
                 ) : filteredUsers.length === 0 ? (
                   <div className="p-6 text-center text-xs text-gray-400 italic">
-                    {searchTerm ? 'Никого не найдено' : 'Нет доступных пользователей'}
+                    {searchTerm ? 'Никого не найдено' : 'Пока нет друзей. Добавьте их по коду друга'}
                   </div>
                 ) : (
                   filteredUsers.map((u) => {

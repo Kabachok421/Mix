@@ -19,6 +19,7 @@ export default function UserSearch({ onStartChat, onCreateGroup }: UserSearchPro
   const [loading, setLoading] = useState(false);
   const [myChats, setMyChats] = useState<Chat[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [notFound, setNotFound] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,6 +50,7 @@ export default function UserSearch({ onStartChat, onCreateGroup }: UserSearchPro
       const users = await chatService.searchUsers(searchTerm.trim(), user.uid);
       setResults(users || []);
       setShowResults(true);
+      setNotFound(!users?.length);
     } catch (error) {
       console.error('Search error:', error);
     } finally {
@@ -72,8 +74,8 @@ export default function UserSearch({ onStartChat, onCreateGroup }: UserSearchPro
         <input
           type="text"
           value={searchTerm}
-          onChange={(e) => { setSearchTerm(e.target.value); if (e.target.value.trim().length > 0) setShowResults(true); else setShowResults(false); }}
-          placeholder="Поиск по нику или коду друга..."
+          onChange={(e) => { setSearchTerm(e.target.value); setNotFound(false); setResults([]); if (e.target.value.trim().length > 0) setShowResults(true); else setShowResults(false); }}
+          placeholder="Код друга..."
           onFocus={() => { if (results.length > 0) setShowResults(true); }}
           className="w-full bg-gray-100 dark:bg-[#1a1a1a] rounded-full py-2.5 pl-10 pr-4 text-sm focus:bg-white dark:focus:bg-[#111] focus:ring-2 focus:ring-[#5A5A40]/30 dark:focus:ring-[#A0A080]/20 outline-none transition-all border border-transparent focus:border-[#5A5A40]/20 dark:text-white"
         />
@@ -88,6 +90,10 @@ export default function UserSearch({ onStartChat, onCreateGroup }: UserSearchPro
           </button>
         )}
       </form>
+
+      {notFound && searchTerm && (
+        <p className="mt-2 px-2 text-xs text-gray-500 dark:text-gray-400">Никого с таким кодом нет. Проверьте код друга.</p>
+      )}
 
       <AnimatePresence>
         {showResults && results.length > 0 && (

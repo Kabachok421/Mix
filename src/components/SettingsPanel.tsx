@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, User as UserIcon, Palette, Bell, RefreshCw, Shield, Sun, Moon, Monitor } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, User as UserIcon, Palette, Bell, RefreshCw, Shield, Sun, Moon, Monitor } from 'lucide-react';
 import SetupProfile from './SetupProfile';
 import AdminPanel from './AdminPanel';
 import { NotificationSettings } from './NotificationSettings';
@@ -8,6 +8,10 @@ import { AppearanceSettings } from './AppearanceSettings';
 import { UpdateSettings } from './UpdateSettings';
 import { BannerSettings } from './BannerSettings';
 import { AppSettings } from './AppSettings';
+import { useAuth } from '../hooks/useAuth';
+import { Avatar } from './Avatar';
+import { isAndroidApp } from '../lib/platform';
+import { App as CapApp } from '@capacitor/app';
 import { useUpdater } from '../hooks/useUpdater';
 import { cn } from '../lib/utils';
 
@@ -36,6 +40,9 @@ const THEMES: { id: ThemeId; label: string }[] = [
   { id: 'ocean', label: 'Ocean' },
 ];
 
+// Телефон (приложение, браузер на Android или просто узкий экран): разделы списком сверху вниз, как в Telegram
+const isPhone = () => /Android|iPhone/i.test(navigator.userAgent) || window.matchMedia('(max-width: 767px)').matches;
+
 export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpenChangelog, initialTab }: SettingsPanelProps) {
   const updater = useUpdater();
   // В приложении: номер установленной версии. В браузере номера нет, остаётся только «Что нового».
@@ -43,6 +50,23 @@ export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpe
   const [tab, setTab] = useState<TabId>(initialTab ?? 'profile');
   const [dir, setDir] = useState(1);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { profile } = useAuth();
+  const [phone] = useState(isPhone);
+  // На телефоне сначала показываем список разделов
+  const [inList, setInList] = useState(() => isPhone() && (!initialTab || initialTab === 'profile'));
+  const showList = phone && inList;
+
+  // Системная кнопка «Назад»: из раздела в список, из списка закрыть настройки
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    const listener = CapApp.addListener('backButton', () => {
+      if (inList) closeRef.current();
+      else setInList(true);
+    });
+    return () => void listener.then((h) => h.remove());
+  }, [inList]);
 
   const tabs: { id: TabId; label: string; icon: React.ElementType }[] = [
     { id: 'profile', label: 'Профиль', icon: UserIcon },
@@ -69,10 +93,19 @@ export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpe
   const phase = updater.state?.phase;
   const updateBadge = phase === 'available' || phase === 'downloaded';
 
+  const current = tabs.find((t) => t.id === tab);
+
   return (
-    <div className="flex flex-col h-[min(680px,88vh)]">
-      <div className="px-6 py-5 border-b border-black/5 dark:border-white/10 flex items-center justify-between shrink-0">
-        <h3 className="text-xl font-serif dark:text-white">Настройки</h3>
+    <div className={cn('flex flex-col', phone ? 'h-[100dvh] md:h-[88vh]' : 'h-[min(680px,88vh)]')}>
+      <div className={cn('border-b border-black/5 dark:border-white/10 flex items-center gap-2 shrink-0', phone ? 'px-3 py-3' : 'px-6 py-5')}>
+        {phone && !showList && (
+          <button type="button" onClick={() => setInList(true)} aria-label="Назад" className="p-2 rounded-full active:bg-black/5 dark:active:bg-white/10 dark:text-white">
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+        )}
+        <h3 className={cn('text-xl font-serif dark:text-white flex-1 truncate', phone && showList && 'pl-3')}>
+          {phone && !showList ? current?.label : 'Настройки'}
+        </h3>
         <button
           onClick={onClose}
           aria-label="Закрыть"
@@ -82,8 +115,46 @@ export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpe
         </button>
       </div>
 
+      {showList ? (
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+          <button
+            type="button"
+            onClick={() => { setTab('profile'); setInList(false); }}
+            className="w-full flex items-center gap-4 p-3 rounded-2xl text-left active:bg-black/5 dark:active:bg-white/10"
+          >
+            <Avatar src={profile?.photoURL} alt={profile?.displayName || profile?.username} className="w-14 h-14" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-medium truncate dark:text-white">{profile?.displayName || profile?.username}</span>
+              <span className="block text-sm text-gray-500 dark:text-gray-400 truncate">{profile?.username && `@${profile.username}`}</span>
+            </span>
+            <ChevronRight className="w-5 h-5 text-gray-400 shrink-0" />
+          </button>
+          <nav className="rounded-2xl bg-black/[0.04] dark:bg-white/[0.06] divide-y divide-black/5 dark:divide-white/5 overflow-hidden">
+            {tabs.map((t) => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => { setTab(t.id); setInList(false); }}
+                  className="w-full flex items-center gap-4 px-4 py-4 text-left active:bg-black/5 dark:active:bg-white/10"
+                >
+                  <Icon className="w-5 h-5 shrink-0" style={{ color: 'var(--mix-accent)' }} />
+                  <span className="flex-1 text-[15px] dark:text-white">{t.label}</span>
+                  {t.id === 'updates' && updateBadge && <span className="w-2 h-2 rounded-full bg-blue-500" aria-label="Есть обновление" />}
+                  <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
+                </button>
+              );
+            })}
+          </nav>
+          <button type="button" onClick={onOpenChangelog} className="w-full py-3 text-xs text-gray-500 dark:text-gray-400">
+            {versionLabel}
+          </button>
+        </div>
+      ) : (
       <div className="flex flex-col md:flex-row flex-1 min-h-0">
-        {/* Навигация: сверху лентой на узком окне, слева колонкой на широком */}
+        {/* Навигация на компьютере: колонкой слева */}
+        {!phone && (
         <nav className="shrink-0 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible px-4 py-3 md:p-4 md:w-56 border-b md:border-b-0 md:border-r border-black/5 dark:border-white/10">
           {tabs.map((t) => {
             const Icon = t.icon;
@@ -129,6 +200,7 @@ export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpe
             {versionLabel}
           </button>
         </nav>
+        )}
 
         {/* Содержимое раздела */}
         <div ref={scrollRef} className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden p-6">
@@ -204,8 +276,10 @@ export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpe
           </AnimatePresence>
         </div>
       </div>
+      )}
 
-      {/* На узком окне версия внизу под содержимым */}
+      {/* В узком окне на компьютере версия внизу */}
+      {!phone && (
       <div className="md:hidden px-6 pb-4 pt-2 border-t border-black/5 dark:border-white/10 shrink-0">
         <button
           type="button"
@@ -215,6 +289,7 @@ export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpe
           {versionLabel}
         </button>
       </div>
+      )}
     </div>
   );
 }

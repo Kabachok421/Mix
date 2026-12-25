@@ -10,7 +10,7 @@ export function NotificationPromptBanner() {
     // Only show if desktop notification is supported, permission is 'default', and user hasn't dismissed it
     if (notificationService.isDesktopNotificationSupported()) {
       const isDismissed = localStorage.getItem('mix_notif_banner_dismissed') === 'true';
-      if (Notification.permission === 'default' && !isDismissed) {
+      if (notificationService.getPermissionStatus() === 'default' && !isDismissed) {
         setShow(true);
       }
     }

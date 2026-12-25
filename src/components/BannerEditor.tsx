@@ -163,7 +163,8 @@ export function BannerEditor({
             value={t.zoom}
             onChange={(e) => applyZoom(Number(e.target.value))}
             aria-label="Масштаб"
-            className="flex-1 accent-blue-500"
+            className="mix-range flex-1"
+            style={{ '--fill': `${((t.zoom - 1) / (MAX_ZOOM - 1)) * 100}%` } as React.CSSProperties}
           />
           <ZoomIn className="w-4 h-4 text-gray-400 shrink-0" />
           <span className="w-12 text-right text-[11px] tabular-nums text-gray-500 dark:text-gray-400">{Math.round(t.zoom * 100)}%</span>

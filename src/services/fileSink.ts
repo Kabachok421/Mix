@@ -5,9 +5,11 @@
 
 import { TransferError, type Sink } from './p2pCore';
 import { isAndroidApp } from '../lib/platform';
+import { createAndroidSink } from './androidSink';
 
 export interface DownloadSink extends Sink {
-  kind: 'filesystem' | 'opfs' | 'memory';
+  kind: 'filesystem' | 'opfs' | 'memory' | 'android';
+  previewUrl?: string; // адрес сохранённого файла на Android
   // Завершить запись. Возвращает файл, если его можно показать или отдать на скачивание.
   close(): Promise<Blob | null>;
   // Бросить недокачанное
@@ -119,10 +121,7 @@ export async function cleanupOpfsLeftovers() {
 
 // Вызывать сразу из обработчика клика: окно «Сохранить как» требует действия пользователя
 export async function openSink(fileName: string, size: number): Promise<DownloadSink> {
-  if (isAndroidApp()) {
-    // Окно приложения не умеет сохранять файлы в «Загрузки»: без этой проверки файл «скачался» бы в никуда
-    throw new TransferError('Сохранение файлов в приложении для Android появится в одном из следующих обновлений. Пока скачайте этот файл на компьютере или в Chrome.', 'sink');
-  }
+  if (isAndroidApp()) return createAndroidSink(fileName);
   const w = window as any;
   if (typeof w.showSaveFilePicker === 'function') {
     try {
