@@ -1,235 +1,90 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { callService } from '../services/callService';
-import { Call } from '../types';
-import { Video, Phone, PhoneOff, MonitorUp, Mic, MicOff, VideoOff, Expand, Shrink } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import { useAuth } from '../hooks/useAuth';
+import { createPortal } from 'react-dom';
+import { Mic, MicOff, Minimize2, MonitorUp, Phone, PhoneOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
+import { Avatar } from './Avatar';
+import { calls, type CallState } from '../services/callService';
+import { cn } from '../lib/utils';
 
-export function CallScreen({ callId, isCaller, onClose }: { callId: string; isCaller: boolean; onClose: () => void }) {
-  const { user } = useAuth();
-  const localVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const [callState, setCallState] = useState<Call | null>(null);
-  const pc = useRef<RTCPeerConnection | null>(null);
-  
-  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
-  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
-  
-  const [isMuted, setIsMuted] = useState(false);
-  const [isVideoOff, setIsVideoOff] = useState(false);
-  const [isScreenSharing, setIsScreenSharing] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const canShare = !isPhone && !!navigator.mediaDevices?.getDisplayMedia;
 
+export function Media({ stream, ...props }: { stream: MediaStream | null } & React.VideoHTMLAttributes<HTMLVideoElement>) {
+  const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
-    // WebRTC Setup
-    const servers = {
-      iceServers: [
-        {
-          urls: ['stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'],
-        },
-      ],
-      iceCandidatePoolSize: 10,
-    };
-    pc.current = new RTCPeerConnection(servers);
+    const el = ref.current;
+    if (!el) return;
+    el.srcObject = stream;
+    if (stream) void el.play().catch(() => {});
+  }, [stream]);
+  return <video ref={ref} autoPlay playsInline {...props} />;
+}
 
-    let lStream: MediaStream;
-    let rStream = new MediaStream();
-    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = rStream;
-    setRemoteStream(rStream);
-
-    const initCall = async () => {
-      try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error("Ваш браузер блокирует доступ к медиаустройствам внутри iframe. Пожалуйста, откройте приложение в новой вкладке (кнопка в правом верхнем углу).");
-        }
-        lStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        setLocalStream(lStream);
-        if (localVideoRef.current) localVideoRef.current.srcObject = lStream;
-
-        lStream.getTracks().forEach((track) => {
-          if (pc.current) pc.current.addTrack(track, lStream);
-        });
-
-        pc.current.ontrack = (event) => {
-          event.streams[0].getTracks().forEach((track) => {
-            rStream.addTrack(track);
-          });
-        };
-
-        if (isCaller) {
-          pc.current.onicecandidate = (event) => {
-            if (event.candidate) {
-              callService.addCandidate(callId, 'caller', event.candidate.toJSON());
-            }
-          };
-
-          const offer = await pc.current.createOffer();
-          await pc.current.setLocalDescription(offer);
-          await callService.updateOffer(callId, { type: offer.type, sdp: offer.sdp });
-        } else {
-          pc.current.onicecandidate = (event) => {
-            if (event.candidate) {
-              callService.addCandidate(callId, 'receiver', event.candidate.toJSON());
-            }
-          };
-        }
-      } catch (e) {
-        console.warn("Error accessing media devices", e);
-        // @ts-ignore
-        alert(`Не удалось получить доступ к камере или микрофону (${e.name || e.message || e}). Убедитесь, что вы предоставили разрешения, или откройте приложение в новой вкладке.`);
-        endCall();
-      }
-    };
-
-    initCall();
-
-    const unsubscribe = callService.subscribeToCall(callId, async (callDoc) => {
-      setCallState(callDoc);
-      if (callDoc.status === 'ended') {
-        endCall();
-      }
-
-      if (!isCaller && callDoc.offer && !pc.current?.currentRemoteDescription) {
-        const offerDescription = new RTCSessionDescription(callDoc.offer);
-        await pc.current?.setRemoteDescription(offerDescription);
-
-        const answer = await pc.current?.createAnswer();
-        await pc.current?.setLocalDescription(answer);
-        await callService.updateAnswer(callId, { type: answer?.type, sdp: answer?.sdp });
-      }
-
-      if (isCaller && callDoc.answer && !pc.current?.currentRemoteDescription) {
-        const answerDescription = new RTCSessionDescription(callDoc.answer);
-        await pc.current?.setRemoteDescription(answerDescription);
-      }
-    });
-
-    const role = isCaller ? 'receiver' : 'caller';
-    const unsubCandidates = callService.subscribeToCandidates(callId, role, (candidate) => {
-      const iceCandidate = new RTCIceCandidate(candidate);
-      pc.current?.addIceCandidate(iceCandidate);
-    });
-
-    return () => {
-      unsubscribe();
-      unsubCandidates();
-      pc.current?.close();
-      lStream?.getTracks().forEach(t => t.stop());
-    };
-  }, [callId, isCaller]);
-
-  const endCall = () => {
-    callService.endCall(callId);
-    localStream?.getTracks().forEach(t => t.stop());
-    onClose();
-  };
-
-  const toggleMute = () => {
-    if (localStream) {
-      localStream.getAudioTracks().forEach(t => t.enabled = !t.enabled);
-      setIsMuted(!isMuted);
-    }
-  };
-
-  const toggleVideo = () => {
-    if (localStream) {
-      localStream.getVideoTracks().forEach(t => t.enabled = !t.enabled);
-      setIsVideoOff(!isVideoOff);
-    }
-  };
-
-  const toggleScreenShare = async () => {
-    if (!isScreenSharing) {
-      try {
-        const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-        const screenTrack = screenStream.getVideoTracks()[0];
-        
-        screenTrack.onended = () => {
-          stopScreenShare();
-        };
-
-        const sender = pc.current?.getSenders().find(s => s.track?.kind === 'video');
-        if (sender) {
-          sender.replaceTrack(screenTrack);
-        }
-
-        if (localVideoRef.current) {
-          localVideoRef.current.srcObject = screenStream;
-        }
-
-        setIsScreenSharing(true);
-      } catch (e) {
-        console.warn("Screen sharing failed", e);
-        alert("Не удалось получить доступ к трансляции экрана. Убедитесь, что вы предоставили разрешения, или откройте приложение в новой вкладке.");
-      }
-    } else {
-      stopScreenShare();
-    }
-  };
-
-  const stopScreenShare = () => {
-    if (localStream) {
-      const videoTrack = localStream.getVideoTracks()[0];
-      const sender = pc.current?.getSenders().find(s => s.track?.kind === 'video');
-      if (sender) {
-        sender.replaceTrack(videoTrack);
-      }
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = localStream;
-      }
-      setIsScreenSharing(false);
-    }
-  };
-
+export function Button({ label, onClick, className, children }: { label: string; onClick: () => void; className?: string; children: React.ReactNode }) {
   return (
-    <motion.div 
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9 }}
-      className={`fixed ${isFullscreen ? 'inset-0' : 'bottom-4 right-4 w-[360px] h-[480px] rounded-2xl'} bg-[#0a0a0a] z-50 overflow-hidden shadow-2xl border border-[#222] flex flex-col`}
-    >
-      <div className="relative flex-1 bg-black">
-        <video 
-          ref={remoteVideoRef} 
-          autoPlay 
-          playsInline 
-          className="w-full h-full object-cover"
-        />
-        
-        <div className="absolute top-4 right-4 w-24 h-36 bg-[#1a1a1a] rounded-xl overflow-hidden border-2 border-[#333] shadow-lg">
-          <video 
-            ref={localVideoRef} 
-            autoPlay 
-            playsInline 
-            muted 
-            className={`w-full h-full object-cover ${isScreenSharing ? '' : '-scale-x-100'}`}
-          />
-        </div>
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={cn('w-14 h-14 rounded-full flex items-center justify-center shrink-0 bg-white/15 text-white active:scale-95 transition', className)}>
+      {children}
+    </button>
+  );
+}
 
-        {callState?.status === 'calling' && isCaller && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-            <p className="text-white font-medium animate-pulse">Звонок...</p>
+export function CallScreen({ call, name, photo }: { call: CallState; name: string; photo?: string }) {
+  const [small, setSmall] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (call.phase === 'incoming' || call.phase === 'over') setSmall(false);
+  }, [call.phase]);
+
+  const remoteVideo = !!call.remote?.getVideoTracks().some((t) => !t.muted);
+  const seconds = call.startedAt ? Math.max(0, Math.floor((now - call.startedAt) / 1000)) : 0;
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const status =
+    call.message ||
+    { outgoing: 'Вызов…', incoming: call.video ? 'Входящий видеозвонок' : 'Входящий звонок', connecting: 'Соединение…', active: clock, over: '', idle: '' }[call.phase];
+  const talking = call.phase === 'active' || call.phase === 'connecting';
+
+  return createPortal(
+    <>
+      {small && (
+        <button type="button" onClick={() => setSmall(false)} className="fixed z-[200] top-[max(0.5rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-emerald-600 text-white text-sm font-medium shadow-lg whitespace-nowrap">
+          {name} · {status} · вернуться
+        </button>
+      )}
+      {/* Не убирается при сворачивании: отсюда идёт звук собеседника */}
+      <div className={cn('fixed inset-0 z-[200] bg-[#0b0d14] text-white flex flex-col', small && 'invisible pointer-events-none')}>
+        <Media stream={call.remote} onLoadedMetadata={() => setNow(Date.now())} className={cn('absolute inset-0 w-full h-full object-contain', !remoteVideo && 'opacity-0')} />
+        <div className={cn('relative flex flex-col items-center gap-3 px-6', remoteVideo ? 'pt-6 [text-shadow:0_1px_4px_black]' : 'flex-1 justify-center')}>
+          {!remoteVideo && <Avatar src={photo} className="w-32 h-32" />}
+          <h2 className="text-2xl font-medium text-center">{name}</h2>
+          <p className="text-sm text-white/70 text-center" role="status">{status}</p>
+        </div>
+        {(call.camera || call.screen) && (
+          <Media stream={call.local} muted className={cn('absolute right-4 bottom-32 w-28 sm:w-52 max-h-56 rounded-2xl object-cover border border-white/20', call.camera && '-scale-x-100')} />
+        )}
+        {call.phase !== 'over' && (
+          <div className="relative mt-auto flex flex-wrap items-center justify-center gap-4 px-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
+            {talking && (
+              <>
+                <Button label={call.mic ? 'Выключить микрофон' : 'Включить микрофон'} onClick={calls.toggleMic} className={cn(!call.mic && 'bg-white text-black')}>
+                  {call.mic ? <Mic /> : <MicOff />}
+                </Button>
+                <Button label={call.camera ? 'Выключить камеру' : 'Включить камеру'} onClick={() => void calls.toggleCamera()} className={cn(call.camera && 'bg-white text-black')}>
+                  {call.camera ? <Video /> : <VideoOff />}
+                </Button>
+                {call.camera && isPhone && <Button label="Сменить камеру" onClick={() => void calls.flipCamera()}><SwitchCamera /></Button>}
+                {canShare && <Button label="Показать экран" onClick={() => void calls.shareScreen()} className={cn(call.screen && 'bg-white text-black')}><MonitorUp /></Button>}
+              </>
+            )}
+            {call.phase !== 'incoming' && <Button label="Свернуть" onClick={() => setSmall(true)}><Minimize2 /></Button>}
+            <Button label={call.phase === 'incoming' ? 'Отклонить' : 'Завершить'} onClick={calls.hangUp} className="bg-red-500"><PhoneOff /></Button>
+            {call.phase === 'incoming' && <Button label="Ответить" onClick={() => void calls.accept()} className="bg-emerald-500 ml-12"><Phone /></Button>}
           </div>
         )}
       </div>
-
-      <div className="h-20 bg-[#111] flex items-center justify-center gap-4 px-4 w-full">
-        <button onClick={toggleMute} className={`p-3 rounded-full ${isMuted ? 'bg-red-500/20 text-red-500' : 'bg-[#333] text-white'} hover:bg-opacity-80 transition-colors`}>
-          {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-        </button>
-        <button onClick={toggleVideo} className={`p-3 rounded-full ${isVideoOff ? 'bg-red-500/20 text-red-500' : 'bg-[#333] text-white'} hover:bg-opacity-80 transition-colors`}>
-          {isVideoOff ? <VideoOff className="w-5 h-5" /> : <Video className="w-5 h-5" />}
-        </button>
-        <button onClick={toggleScreenShare} className={`p-3 rounded-full ${isScreenSharing ? 'bg-blue-500 text-white' : 'bg-[#333] text-white'} hover:bg-opacity-80 transition-colors`}>
-          <MonitorUp className="w-5 h-5" />
-        </button>
-        <button onClick={() => setIsFullscreen(!isFullscreen)} className="p-3 rounded-full bg-[#333] text-white hover:bg-opacity-80 transition-colors">
-          {isFullscreen ? <Shrink className="w-5 h-5" /> : <Expand className="w-5 h-5" />}
-        </button>
-        <button onClick={endCall} className="p-3 rounded-full bg-red-500 text-white hover:bg-red-600 transition-colors">
-          <PhoneOff className="w-5 h-5" />
-        </button>
-      </div>
-    </motion.div>
+    </>,
+    document.body
   );
 }

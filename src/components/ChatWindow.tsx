@@ -1,5 +1,7 @@
 import { NetworkTitle } from './NetworkTitle';
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
+import { PinnedBar, SelectionBar } from './ChatBars';
+import { Pin, watchPins, pinMessage, unpinMessage, watchHidden, hideMessages } from '../services/chatExtras';
 import { useAuth } from '../hooks/useAuth';
 import { chatService } from '../services/chatService';
 import { p2p } from '../services/p2pFirestore';
@@ -12,7 +14,7 @@ import { LinkifiedText } from './LinkifiedText';
 import { LinkEmbedCard } from './LinkEmbedCard';
 import { useLinkPreview } from '../hooks/useLinkPreview';
 import { sanitizeEmbed } from '../lib/linkUtils';
-import { Send, Smile, Paperclip, MoreVertical, MessageSquare, Trash2, ChevronLeft, Mic, X, Image as ImageIcon, File as FileIcon, Loader2, Video, Cloud, Share2, Users, Info, UserPlus, UploadCloud, Reply, MoreHorizontal, Copy, Pencil } from 'lucide-react';
+import { Send, Smile, Paperclip, MoreVertical, MessageSquare, Trash2, ChevronLeft, Mic, X, Image as ImageIcon, File as FileIcon, Loader2, Video, Cloud, Share2, Users, Info, UserPlus, UploadCloud, Reply, MoreHorizontal, Copy, Pencil, CheckCircle2, Pin as PinIcon, Phone as PhoneIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, getUserDisplayName, formatLastSeen, generateThumbnail, isUserOnline } from '../lib/utils';
 import { UserName } from './UserName';
@@ -25,7 +27,8 @@ import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { VoiceMessage } from './VoiceMessage';
 import { FileMessage } from './FileMessage';
 import TypingIndicator from './TypingIndicator';
-import { callService } from '../services/callService';
+import { calls } from '../services/callService';
+import { GroupCallButtons } from './GroupCallButtons';
 import { MessageStatusIndicator } from './MessageStatusIndicator';
 import { GroupInfoModal } from './GroupInfoModal';
 
@@ -63,6 +66,15 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
   const [limitState, setLimitState] = useState({ chatId, n: PAGE_SIZE });
   const messageLimit = limitState.chatId === chatId ? limitState.n : PAGE_SIZE;
   const skipScrollRef = useRef(false); // при подгрузке старых сообщений не прокручиваем чат вниз
+  const listRef = useRef<HTMLDivElement>(null);
+  const loadedChatRef = useRef(''); // чей список сейчас в messages
+  const openedRef = useRef({ chat: '', at: 0 });
+  const atBottomRef = useRef(true);
+  const openedAt = React.useMemo(() => Date.now(), [chatId]);
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<string> | null>(null); // null — режим выбора выключен
+  const jumpRef = useRef<string | null>(null);
   // Вложение для первой ссылки в вводимом тексте (до отправки его можно открепить)
   const linkPreview = useLinkPreview(input, !editing);
 
@@ -109,6 +121,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
   const handleDeleteMessage = async (messageId: string) => {
     try {
       await chatService.deleteMessage(chatId, messageId);
+      if (pins.some((p) => p.id === messageId)) await unpinMessage(chatId, messageId);
     } catch (e) {
       console.error('Failed to delete message:', e);
     }
@@ -119,6 +132,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
 
     // Load messages and automatically mark as read
     const unsubscribeMessages = chatService.subscribeToMessages(chatId, (newMessages) => {
+      loadedChatRef.current = chatId;
       setMessages(newMessages);
       chatService.markMessagesAsRead(chatId, user.uid, newMessages);
     }, messageLimit);
@@ -171,13 +185,65 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
     };
   }, [chatId, user, messageLimit]);
 
-  useEffect(() => {
+  // Чат открывается сразу в конце. Плавно прокручиваем только к сообщениям, пришедшим уже после открытия.
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el || loadedChatRef.current !== chatId || !messages.length) return;
     if (skipScrollRef.current) {
       skipScrollRef.current = false;
       return;
     }
-    scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (openedRef.current.chat !== chatId) openedRef.current = { chat: chatId, at: Date.now() };
+    // Первые полторы секунды список ещё дополняется с сервера: переходим вниз мгновенно
+    if (Date.now() - openedRef.current.at < 1500) el.scrollTop = el.scrollHeight;
+    else el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [messages, chatId]);
+
+  useEffect(() => {
+    atBottomRef.current = true;
+    setSelected(null);
+    setPins([]);
+    setHidden(new Set());
+    if (!user) return;
+    const stopHidden = watchHidden(user.uid, chatId, setHidden);
+    const stopPins = chatId.startsWith('group_') || currentChat?.isGroup ? watchPins(chatId, setPins) : undefined;
+    return () => {
+      stopHidden();
+      stopPins?.();
+    };
+  }, [chatId, user, currentChat?.isGroup]);
+
+  // Переход к закреплённому, которого ещё нет в загруженной части: дождались и прокрутили
+  useEffect(() => {
+    const id = jumpRef.current;
+    if (!id || !document.getElementById(`msg-${id}`)) return;
+    jumpRef.current = null;
+    jumpToMessage(id);
   }, [messages]);
+
+  const jumpToPin = (id: string) => {
+    if (document.getElementById(`msg-${id}`)) return jumpToMessage(id);
+    if (hidden.has(id) || messages.length < messageLimit) return;
+    jumpRef.current = id;
+    skipScrollRef.current = true;
+    setLimitState({ chatId, n: messageLimit + 500 });
+  };
+
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  const chosen = messages.filter((m) => selected?.has(m.id));
+
+  const deleteChosen = async (forEveryone: boolean) => {
+    const ids = chosen.map((m) => m.id);
+    setSelected(null);
+    if (forEveryone) for (const id of ids) await handleDeleteMessage(id);
+    else if (user) await hideMessages(user.uid, chatId, ids).catch((e) => console.error('Failed to hide:', e));
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInput(e.target.value);
@@ -271,10 +337,37 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
     if (canEdit(msg)) {
       items.push({ id: 'edit', label: 'Изменить', icon: <Pencil className="w-4 h-4" />, onClick: () => startEdit(msg) });
     }
+    if (isGroup) {
+      const pinned = pins.some((p) => p.id === msg.id);
+      items.push({
+        id: 'pin',
+        label: pinned ? 'Открепить' : 'Закрепить',
+        icon: <PinIcon className="w-4 h-4" />,
+        onClick: () => {
+          const done = pinned
+            ? unpinMessage(chatId, msg.id)
+            : pinMessage(chatId, user!.uid, {
+                id: msg.id,
+                text: replyPreview(msg),
+                senderName: replyNameOf(msg),
+                messageTime: msg.timestamp?.toMillis?.() ?? Date.now(),
+              });
+          done.catch((e) => setUploadError(`Не удалось изменить закрепление: ${e.message}`));
+        },
+      });
+    }
+    items.push({ id: 'select', label: 'Выбрать', icon: <CheckCircle2 className="w-4 h-4" />, onClick: () => setSelected(new Set([msg.id])) });
+    items.push({
+      id: 'hide',
+      label: 'Удалить у себя',
+      icon: <Trash2 className="w-4 h-4" />,
+      danger: true,
+      onClick: () => void hideMessages(user!.uid, chatId, [msg.id]).catch((e) => setUploadError(`Не удалось удалить: ${e.message}`)),
+    });
     if (msg.senderId === user?.uid) {
       items.push({
         id: 'delete',
-        label: 'Удалить',
+        label: 'Удалить у всех',
         icon: <Trash2 className="w-4 h-4" />,
         danger: true,
         onClick: () => void handleDeleteMessage(msg.id),
@@ -283,7 +376,9 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
     return items;
   };
 
-  const openMessageMenu = (msg: Message, x: number, y: number) => setCtxMenu({ x, y, items: menuItemsFor(msg) });
+  const openMessageMenu = (msg: Message, x: number, y: number) => {
+    if (!selected) setCtxMenu({ x, y, items: menuItemsFor(msg) });
+  };
 
   const cancelLongPress = () => {
     if (longPressRef.current !== null) {
@@ -569,12 +664,9 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
     }
   };
 
-  const handleStartCall = async (e: React.MouseEvent) => {
+  const handleStartCall = (e: React.MouseEvent, video: boolean) => {
     e.stopPropagation();
-    if (!user || !otherUser) return;
-    const participantIds = [user.uid, otherUser.uid];
-    const newCallId = await callService.createCall(participantIds, user.uid);
-    window.dispatchEvent(new CustomEvent('START_CALL', { detail: { callId: newCallId, isCaller: true } }));
+    if (user && otherUser) void calls.start(otherUser.uid, video);
   };
 
   const renderGroupHeaderAvatar = () => {
@@ -760,6 +852,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
           </div>
         </div>
         <div className="relative flex items-center">
+          {isGroup && <GroupCallButtons key={chatId} chatId={chatId} members={currentChat.participantIds} />}
           {isGroup ? (
             <button
               onClick={(e) => { e.stopPropagation(); setShowGroupInfo(true); }}
@@ -768,13 +861,27 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
             >
               <Users className="w-5 h-5" />
             </button>
-          ) : (otherUser && isUserOnline(otherUser)) ? (
-            <button
-              onClick={handleStartCall}
-              className="p-2 mr-1 hover:bg-gray-100 dark:hover:bg-[#222] rounded-full transition-colors text-gray-400 hover:text-green-500"
-            >
-              <Video className="w-5 h-5" />
-            </button>
+          ) : otherUser ? (
+            <>
+              <button
+                type="button"
+                aria-label="Позвонить"
+                title="Позвонить"
+                onClick={(e) => handleStartCall(e, false)}
+                className="p-2 mr-1 hover:bg-gray-100 dark:hover:bg-[#222] rounded-full transition-colors text-gray-400 hover:text-green-500"
+              >
+                <PhoneIcon className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Видеозвонок"
+                title="Видеозвонок"
+                onClick={(e) => handleStartCall(e, true)}
+                className="p-2 mr-1 hover:bg-gray-100 dark:hover:bg-[#222] rounded-full transition-colors text-gray-400 hover:text-green-500"
+              >
+                <Video className="w-5 h-5" />
+              </button>
+            </>
           ) : null}
 
           <button 
@@ -846,9 +953,41 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
         )}
       </AnimatePresence>
 
+      {selected && (
+        <SelectionBar
+          count={chosen.length}
+          allMine={chosen.every((m) => m.senderId === user?.uid)}
+          onCancel={() => setSelected(null)}
+          onCopy={() => {
+            void copyText(chosen.map((m) => `${replyNameOf(m)}: ${m.type === 'text' ? m.text : replyPreview(m)}`).join('\n'));
+            setSelected(null);
+          }}
+          onDelete={(all) => void deleteChosen(all)}
+        />
+      )}
+      {!selected && (
+        <PinnedBar
+          key={chatId}
+          pins={pins.filter((p) => !hidden.has(p.id))}
+          onJump={jumpToPin}
+          onUnpin={(id) => void unpinMessage(chatId, id).catch(console.warn)}
+        />
+      )}
+
       {/* Messages */}
-      <div className={cn("chat-surface flex-1 min-w-0 overflow-y-auto overflow-x-hidden flex flex-col px-3 sm:px-4 pt-24 space-y-4 bg-[#fafafa] dark:bg-[#080808] custom-scrollbar", "pb-28")}
-            style={{ paddingBottom: 112 + ((replyingTo || editing) ? 64 : 0) + ((linkPreview.embed || linkPreview.loading) && pending.length === 0 ? (linkPreview.embed?.image ? 168 : 112) : 0) + (pending.length > 0 ? 96 + Math.min(pending.length, 3) * 70 : 0) }}>
+      <div
+            ref={listRef}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
+            onLoadCapture={() => {
+              // Догрузилась картинка: остаёмся в конце, если были там
+              const el = listRef.current;
+              if (el && atBottomRef.current) el.scrollTop = el.scrollHeight;
+            }}
+            className={cn("chat-surface flex-1 min-w-0 overflow-y-auto overflow-x-hidden flex flex-col px-3 sm:px-4 pt-24 space-y-4 bg-[#fafafa] dark:bg-[#080808] custom-scrollbar", "pb-28")}
+            style={{ ...(pins.length ? { paddingTop: 152 } : {}), paddingBottom: 112 + ((replyingTo || editing) ? 64 : 0) + ((linkPreview.embed || linkPreview.loading) && pending.length === 0 ? (linkPreview.embed?.image ? 168 : 112) : 0) + (pending.length > 0 ? 96 + Math.min(pending.length, 3) * 70 : 0) }}>
         {messages.length >= messageLimit && (
           <button
             type="button"
@@ -870,7 +1009,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
             <p className="italic font-light">Напишите первое сообщение...</p>
           </div>
         ) : (
-          messages.map((msg) => {
+          messages.filter((m) => !hidden.has(m.id)).map((msg) => {
             // System message render
             if (msg.type === 'system') {
               return (
@@ -891,12 +1030,19 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
 
             return (
               <motion.div
-                layout
-                initial={{ opacity: 0, scale: 0.9, y: 10 }}
+                initial={msg.timestamp?.toMillis?.() < openedAt ? false : { opacity: 0, scale: 0.9, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 key={msg.id}
                 id={`msg-${msg.id}`}
+                onClickCapture={(e) => {
+                  if (!selected) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  toggleSelected(msg.id);
+                }}
                 className={cn(
+                  selected && "cursor-pointer rounded-2xl p-1",
+                  selected?.has(msg.id) && "bg-blue-500/20 ring-2 ring-blue-500",
                   "group/msg flex flex-col min-w-0 max-w-[85%] sm:max-w-[80%] gap-1",
                   isMe ? "self-end items-end" : "self-start items-start"
                 )}

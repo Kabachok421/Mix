@@ -9,7 +9,7 @@ interface MixNativePlugin {
   ask(): Promise<Status>;
   show(options: { chatId: string; title: string; body: string; sound: boolean }): Promise<void>;
   clear(options: { chatId: string }): Promise<void>;
-  startBackground(): Promise<void>;
+  startBackground(options?: { call: boolean }): Promise<void>;
   stopBackground(): Promise<void>;
   addListener(event: 'open', cb: (data: { chatId: string }) => void): Promise<PluginListenerHandle>;
 }

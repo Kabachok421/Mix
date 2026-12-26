@@ -41,6 +41,7 @@ export interface AppearanceSettings {
   menuEdge: number; // %
   menuRadius: number; // px
   menuAnim: MenuAnim;
+  listScale: number; // размер элементов в столбце чатов, %
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
@@ -71,6 +72,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   menuEdge: 65,
   menuRadius: 18,
   menuAnim: 'spring',
+  listScale: 100,
 };
 
 export const MAX_BG_BYTES = 6 * 1024 * 1024;
@@ -117,6 +119,7 @@ function sanitize(raw: any): AppearanceSettings {
     menuEdge: clamp(r.menuEdge, 0, 100, d.menuEdge),
     menuRadius: clamp(r.menuRadius, 6, 30, d.menuRadius),
     menuAnim: ['off', 'soft', 'spring'].includes(r.menuAnim) ? r.menuAnim : d.menuAnim,
+    listScale: clamp(r.listScale, 80, 140, d.listScale),
   };
 }
 
@@ -143,6 +146,7 @@ function apply() {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const s = state;
+  root.style.setProperty('--list-scale', String(s.listScale / 100));
 
   const bubble = (attr: string, variable: string, value: string | null) => {
     if (value) {

@@ -139,6 +139,7 @@ export function AppearanceSettings() {
 
   return (
     <div className="space-y-4">
+      <SliderRow label="Размер списка чатов" value={s.listScale} min={80} max={140} unit="%" onChange={(v) => appearance.update({ listScale: v })} />
       <h4 className="text-sm font-medium dark:text-white flex items-center gap-2">
         <Palette className="w-4 h-4 text-[#5A5A40] dark:text-[#A0A080]" />
         Внешний вид чата

@@ -141,19 +141,6 @@ export default function App() {
   if (loading) {
     return (
       <div className="fixed inset-0 flex flex-col items-center justify-center bg-[#f5f5f0] dark:bg-[#0a0a0a] transition-colors duration-500">
-        <div className="relative flex items-center justify-center">
-          <motion.div 
-            animate={{ scale: [1, 1.2, 1], opacity: [0.5, 1, 0.5] }}
-            transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
-            className="w-16 h-16 rounded-full bg-[#5A5A40]/20 dark:bg-[#A0A080]/20 blur-xl absolute"
-          />
-          <motion.div 
-            animate={{ rotate: 360 }}
-            transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-            className="w-10 h-10 border-4 border-[#5A5A40]/20 dark:border-[#A0A080]/20 border-t-[#5A5A40] dark:border-t-[#A0A080] rounded-full relative z-10"
-          />
-          <MessageSquare className="w-4 h-4 text-[#5A5A40] dark:text-[#A0A080] absolute z-20" />
-        </div>
         {isOffline && (
           <motion.p 
             initial={{ opacity: 0, y: 5 }} 
@@ -187,7 +174,7 @@ export default function App() {
         
         {/* Sidebar */}
         <aside className={cn(
-          "w-full sm:w-[300px] flex-col border-r border-gray-100 dark:border-[#222] h-full relative z-20",
+          "mix-sidebar w-full sm:w-[300px] flex-col border-r border-gray-100 dark:border-[#222] h-full relative z-20",
           activeChatId ? "hidden sm:flex" : "flex"
         )}>
           <div className="p-6 flex items-center justify-between">
@@ -320,6 +307,7 @@ export default function App() {
         key={activeChatId || 'none'}
         chatId={activeChatId || undefined}
         myId={user.uid}
+        paused={showSettings || showCreateGroup || showChangelog || showMiniProfile}
         peerId={activeChatId && !activeChatId.startsWith('group_') ? activeChatId.split('_').find((id) => id !== user.uid) : null}
       />
 

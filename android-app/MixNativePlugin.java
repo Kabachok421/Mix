@@ -140,7 +140,9 @@ public class MixNativePlugin extends Plugin {
     @PluginMethod
     public void startBackground(PluginCall call) {
         try {
-            ContextCompat.startForegroundService(getContext(), new Intent(getContext(), MixService.class));
+            Intent service = new Intent(getContext(), MixService.class);
+            service.putExtra("call", Boolean.TRUE.equals(call.getBoolean("call", false)));
+            ContextCompat.startForegroundService(getContext(), service);
             call.resolve();
         } catch (Exception e) {
             call.reject("Cannot start background service: " + e.getMessage());

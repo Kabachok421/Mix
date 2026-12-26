@@ -338,6 +338,24 @@ class NotificationService {
     };
   }
 
+  public notifyIncomingCall(chatId: string, name: string) {
+    (window as any).mixApp?.showWindow?.(); // Windows: окно может лежать в трее
+    if (!document.hidden || !this.settings.desktopEnabled) return;
+    if (isAndroidApp()) {
+      MixNative.show({ chatId, title: name, body: '📞 Входящий звонок', sound: true }).catch(console.warn);
+    } else if (this.isDesktopNotificationSupported() && Notification.permission === 'granted') {
+      const n = new Notification(name, { body: '📞 Входящий звонок', tag: chatId });
+      n.onclick = () => window.focus();
+    }
+  }
+
+  // Android: во время звонка микрофон должен работать и у свёрнутого приложения
+  public setCallActive(active: boolean) {
+    if (!isAndroidApp()) return;
+    if (active) MixNative.startBackground({ call: true }).catch(console.warn);
+    else this.applyBackground();
+  }
+
   public applyBackground() {
     if (!isAndroidApp()) return;
     const call = this.settings.backgroundEnabled ? MixNative.startBackground() : MixNative.stopBackground();

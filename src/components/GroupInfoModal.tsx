@@ -55,7 +55,7 @@ export const GroupInfoModal: React.FC<GroupInfoModalProps> = ({ chat, onClose, o
     if (showAddMembers && user) {
       chatService.getFriends(user.uid).then(users => {
         if (users) {
-          const notInGroup = users.filter(u => !chat.participantIds.includes(u.uid) && !u.isHidden);
+          const notInGroup = users.filter(u => !chat.participantIds.includes(u.uid));
           setAvailableUsers(notInGroup);
         }
       });

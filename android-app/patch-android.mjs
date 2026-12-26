@@ -49,6 +49,10 @@ const perms = [
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.FOREGROUND_SERVICE', // работа в фоне
   'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
+  'android.permission.CAMERA', // звонки
+  'android.permission.RECORD_AUDIO',
+  'android.permission.MODIFY_AUDIO_SETTINGS',
+  'android.permission.FOREGROUND_SERVICE_MICROPHONE',
   'android.permission.VIBRATE', // попадание снежка
   'android.permission.REQUEST_INSTALL_PACKAGES', // установка скачанных обновлений приложения
 ];
@@ -78,7 +82,7 @@ if (!man.includes('.MixService')) {
   if (!man.includes('</application>')) fail('в AndroidManifest.xml нет </application>');
   man = man.replace(
     '</application>',
-    `    <service android:name=".MixService" android:exported="false" android:foregroundServiceType="specialUse">
+    `    <service android:name=".MixService" android:exported="false" android:foregroundServiceType="specialUse|microphone">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Receiving messages and files without a push server" />
         </service>
     </application>`

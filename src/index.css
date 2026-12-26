@@ -459,3 +459,6 @@ html.net-offline .mix-avatar { filter: blur(4px); }
 
 /* Снег: провести пальцем по сугробу без прокрутки */
 [data-snow-ledge] { touch-action: none; }
+
+/* Размер элементов в столбце чатов (настраивается во «Внешнем виде»); ширина столбца не меняется */
+.mix-sidebar > * { zoom: var(--list-scale, 1); }

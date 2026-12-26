@@ -44,7 +44,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ onClose, onG
       .then((users) => {
         if (users) {
           // Filter out current user and hidden users
-          const filtered = users.filter(u => u.uid !== user.uid && !u.isHidden);
+          const filtered = users.filter(u => u.uid !== user.uid);
           setAllUsers(filtered);
         }
       })

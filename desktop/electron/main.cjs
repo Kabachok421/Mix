@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, shell, session, nativeImage, dialog } = require('electron');
+const { app, ipcMain, desktopCapturer, BrowserWindow, Tray, Menu, shell, session, nativeImage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { startServer } = require('./server.cjs');
@@ -17,6 +17,8 @@ let tray = null;
 let localOrigin = '';
 let updater = null;
 let isQuitting = false;
+let splash = null;
+const SPLASH_MS = 6000;
 
 app.setAppUserModelId(APP_ID); // нужен Windows для уведомлений
 
@@ -70,8 +72,51 @@ function saveState() {
   } catch {}
 }
 
+// Заставка: прозрачное окно поверх всех программ, без рамки, клики проходят сквозь него
+function showSplash() {
+  splash = new BrowserWindow({
+    width: 560,
+    height: 560,
+    center: true,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    focusable: false,
+    hasShadow: false,
+    show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  splash.setAlwaysOnTop(true, 'screen-saver');
+  splash.setIgnoreMouseEvents(true);
+  splash.once('ready-to-show', () => {
+    if (!splash) return;
+    splash.showInactive();
+    setTimeout(showWindow, SPLASH_MS);
+  });
+  splash.loadFile(path.join(__dirname, 'splash.html')).catch((e) => {
+    log('splash: ' + e.message);
+    showWindow();
+  });
+}
+
+function closeSplash() {
+  if (splash && !splash.isDestroyed()) splash.destroy();
+  splash = null;
+}
+
+let maximizeOnShow = false;
+let pageReady = false;
+
 function showWindow() {
   if (!mainWindow) return;
+  closeSplash();
+  if (maximizeOnShow) {
+    maximizeOnShow = false;
+    mainWindow.maximize(); // maximize() сам показывает окно, поэтому не раньше
+  }
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -94,7 +139,7 @@ function setupSession(ses) {
     .replace(/\s(?:mix-messenger|Mix)\/[\d.]+/i, '');
   ses.setUserAgent(ua);
 
-  const allowed = new Set(['media', 'audioCapture', 'videoCapture', 'notifications', 'clipboard-sanitized-write', 'fullscreen', 'fileSystem']);
+  const allowed = new Set(['media', 'audioCapture', 'videoCapture', 'notifications', 'clipboard-sanitized-write', 'display-capture', 'fullscreen', 'fileSystem']);
   const fromApp = (url) => typeof url === 'string' && url.startsWith(localOrigin);
   ses.setPermissionRequestHandler((_wc, permission, cb, details) => cb(allowed.has(permission) && fromApp(details.requestingUrl)));
   ses.setPermissionCheckHandler((_wc, permission, origin) => allowed.has(permission) && fromApp(origin));
@@ -128,10 +173,12 @@ function createWindow() {
       autoplayPolicy: 'no-user-gesture-required', // звук уведомлений играет, даже если Mix запущен свёрнутым в трей
     },
   });
-  if (st.maximized) mainWindow.maximize();
+  maximizeOnShow = !!st.maximized;
 
+  // Окно покажет заставка, когда доиграет. Если её нет, показываем по готовности страницы.
   mainWindow.once('ready-to-show', () => {
-    if (!startHidden) mainWindow.show();
+    pageReady = true;
+    if (!startHidden && !splash) showWindow();
   });
 
   // Окно входа Google/Firebase открываем как дочернее, остальные ссылки как внешние
@@ -251,6 +298,17 @@ async function boot() {
   localOrigin = `http://localhost:${port}`;
 
   setupSession(session.defaultSession);
+  ipcMain.on('app:show-window', (e) => {
+    if (mainWindow && e.sender === mainWindow.webContents) showWindow();
+  });
+  // Показ экрана в звонке: основной монитор
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    desktopCapturer
+      .getSources({ types: ['screen'] })
+      .then((sources) => callback(sources[0] ? { video: sources[0] } : {}))
+      .catch(() => callback({}));
+  });
+  if (!startHidden) showSplash();
   createWindow();
   updater = initUpdater({
     getWindow: () => mainWindow,

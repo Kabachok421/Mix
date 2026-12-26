@@ -10,10 +10,12 @@ interface Props {
   chatId?: string;
   myId?: string;
   peerId?: string | null; // только личный чат
+  paused?: boolean; // открыто окно приложения
 }
 
 const STEP = 4; // ширина столбика сугроба, px
 const MAX_DEPTH = 14; // столько нападает само
+const INSET = 24; // поле скруглено, по краям снег не держится
 const MOUND_DEPTH = 40; // а такой высоты бывает рассыпавшийся снеговик
 const READY = 14; // радиус, с которого снежок можно кинуть собеседнику
 const MAX_R = 28;
@@ -42,13 +44,22 @@ const BEAT_MS = 90 * 1000;
 let heap: number[] = [];
 let balls: Ball[] = [];
 
+// Сколько может нападать в столбик: волнистый край, к концам шапка сходит на нет
+const seed = Math.random() * 100;
+const limit = (i: number) =>
+  MAX_DEPTH *
+  (0.62 + 0.26 * Math.sin(i * 0.09 + seed) + 0.12 * Math.sin(i * 0.37 + seed * 3)) *
+  Math.min(1, 0.2 + Math.min(i, heap.length - 1 - i) / 10);
+
 export function Snow(props: Props) {
   const [enabled] = useSnowEnabled();
   if (!enabled || !isSnowSeason()) return null;
   return <SnowScene {...props} />;
 }
 
-function SnowScene({ chatId, myId, peerId }: Props) {
+function SnowScene({ chatId, myId, peerId, paused }: Props) {
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const catchRef = useRef<HTMLButtonElement>(null);
   const [hint, setHint] = useState('');
@@ -192,14 +203,14 @@ function SnowScene({ chatId, myId, peerId }: Props) {
     const addSnow = (i: number, amount: number) => {
       for (let d = -2; d <= 2; d++) {
         const j = i + d;
-        if (j >= 0 && j < heap.length) heap[j] = Math.max(heap[j], Math.min(MAX_DEPTH, heap[j] + amount * (1 - Math.abs(d) / 3)));
+        if (j >= 0 && j < heap.length) heap[j] = Math.max(heap[j], Math.min(limit(j), heap[j] + amount * (1 - Math.abs(d) / 3)));
       }
     };
 
     // Забрать снег из столбиков под кругом; возвращает площадь
     const scoop = (x: number, reach: number, keep = 0.15) => {
       let taken = 0;
-      for (let i = Math.max(0, Math.floor((x - reach - 18) / STEP)); i <= Math.min(heap.length - 1, Math.ceil((x + reach - 18) / STEP)); i++) {
+      for (let i = Math.max(0, Math.floor((x - reach - INSET) / STEP)); i <= Math.min(heap.length - 1, Math.ceil((x + reach - INSET) / STEP)); i++) {
         const part = Math.max(0, heap[i] - 2) * (1 - keep);
         heap[i] -= part;
         taken += part * STEP;
@@ -207,7 +218,7 @@ function SnowScene({ chatId, myId, peerId }: Props) {
       return taken;
     };
     const grow = (b: Ball, area: number) => (b.r = Math.min(MAX_R, Math.sqrt(b.r * b.r + area / 5)));
-    const depthAt = (x: number) => heap[Math.floor((x - 18) / STEP)] ?? 0;
+    const depthAt = (x: number) => heap[Math.floor((x - INSET) / STEP)] ?? 0;
 
     const burst = (b: Ball) => {
       for (let i = 0; i < 14; i++) {
@@ -220,7 +231,7 @@ function SnowScene({ chatId, myId, peerId }: Props) {
       const volume = (top.r ** 2 + bottom.r ** 2) * 3;
       const spread = bottom.r * 1.6;
       for (let i = 0; i < heap.length; i++) {
-        const d = (18 + i * STEP - bottom.x) / spread;
+        const d = (INSET + i * STEP - bottom.x) / spread;
         if (Math.abs(d) < 3) heap[i] = Math.min(MOUND_DEPTH, heap[i] + (volume / (spread * 1.77)) * Math.exp(-d * d));
       }
       burst(top);
@@ -426,20 +437,22 @@ function SnowScene({ chatId, myId, peerId }: Props) {
       const dark = document.documentElement.classList.contains('dark');
       const snowColor = dark ? 'rgba(255,255,255,0.85)' : 'rgba(143,176,214,0.85)';
       const l = ledgeRect();
-      const cols = l ? Math.max(0, Math.floor((l.width - 36) / STEP)) : 0;
+      // Открыто окно (настройки и т. п.): снег не должен рисоваться поверх него
+      const covered = pausedRef.current || (!!l && !uncovered(l));
+      const cols = l ? Math.max(0, Math.floor((l.width - INSET * 2) / STEP)) : 0;
       if (l) simulate(dt, l.width, h, l.top);
-      const left = l ? l.left + 18 : 0; // углы поля скруглены, по краям снег не держится
+      const left = l ? l.left + INSET : 0;
       if (l && heap.length !== cols) heap = Array.from({ length: cols }, (_, i) => heap[i] || 0);
       // Сугроб растёт и без «прямых попаданий» снежинок: примерно за минуту
       if (cols) {
         for (let n = 0; n < 3; n++) {
           const i = Math.floor(Math.random() * cols);
-          if (heap[i] < MAX_DEPTH) addSnow(i, dt * 12);
+          if (heap[i] < limit(i)) addSnow(i, dt * 12);
         }
       }
 
       g.fillStyle = snowColor;
-      for (const f of flakes) {
+      for (const f of covered ? [] : flakes) {
         f.y += f.v * dt;
         f.x += Math.sin(now / 900 + f.p) * 12 * dt;
         const i = l ? Math.floor((f.x - left) / STEP) : -1;
@@ -454,26 +467,23 @@ function SnowScene({ chatId, myId, peerId }: Props) {
         g.fill();
       }
 
-      if (l && cols) {
+      if (l && cols && !covered) {
         // Пышная шапка со сглаженным краем и скруглёнными концами
         g.fillStyle = dark ? '#e8e9eb' : '#d3e3f5';
         g.beginPath();
-        g.moveTo(left - 16, l.top + 8);
-        g.quadraticCurveTo(left - 14, l.top + 2 - heap[0], left, l.top + 2 - heap[0]);
+        g.moveTo(left - 8, l.top + 4);
+        g.quadraticCurveTo(left - 5, l.top + 2 - heap[0], left, l.top + 2 - heap[0]);
         for (let i = 1; i < cols; i++) {
           const x = left + (i - 0.5) * STEP;
           g.quadraticCurveTo(left + (i - 1) * STEP, l.top + 2 - heap[i - 1], x, l.top + 2 - (heap[i - 1] + heap[i]) / 2);
         }
         const end = left + cols * STEP;
-        g.quadraticCurveTo(end + 14, l.top + 2 - heap[cols - 1], end + 16, l.top + 8);
-        g.quadraticCurveTo(end, l.top + 1, end - 10, l.top + 3);
-        g.lineTo(left + 10, l.top + 3);
-        g.quadraticCurveTo(left, l.top + 1, left - 16, l.top + 8);
+        g.quadraticCurveTo(end + 5, l.top + 2 - heap[cols - 1], end + 8, l.top + 4);
         g.fill();
       }
 
       let hintText = '';
-      if (l) {
+      if (l && !covered) {
         for (const b of balls) {
           drawBall(l.left + b.x, l.top + b.y, b.r, b.angle, dark, b.lumps);
           if (b.base) drawFace(l.left + b.x, l.top + b.y, b.r);
@@ -488,7 +498,7 @@ function SnowScene({ chatId, myId, peerId }: Props) {
         c.x += c.vx * dt;
         c.y += c.vy * dt;
         c.life -= dt * 1.4;
-        if (l && c.life > 0) drawBall(l.left + c.x, l.top + c.y, c.r * c.life, 0, dark);
+        if (l && !covered && c.life > 0) drawBall(l.left + c.x, l.top + c.y, c.r * c.life, 0, dark);
       }
       world.crumbs = world.crumbs.filter((c) => c.life > 0);
       if (hintText !== world.hint) {

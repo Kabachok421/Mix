@@ -3,7 +3,7 @@ import { useAuth } from '../hooks/useAuth';
 import { doc, updateDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { motion, AnimatePresence } from 'motion/react';
-import { User, Camera, Save, EyeOff, Eye, GripVertical, Copy, ShieldAlert } from 'lucide-react';
+import { User, Camera, Save, EyeOff, Eye, GripVertical, Copy } from 'lucide-react';
 import { Avatar } from './Avatar';
 import { cn } from '../lib/utils';
 
@@ -13,7 +13,6 @@ export default function SetupProfile({ onComplete, fullPage = true }: { onComple
   const [photoURL, setPhotoURL] = useState(profile?.photoURL || '');
   const [hideName, setHideName] = useState(profile?.hideName || false);
   const [customName, setCustomName] = useState(profile?.customName || '');
-  const [isHidden, setIsHidden] = useState(profile?.isHidden || false);
   const friendCode = profile?.friendCode || 'загрузка...';
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -22,8 +21,6 @@ export default function SetupProfile({ onComplete, fullPage = true }: { onComple
 
   const smallSliderRef = useRef<HTMLDivElement>(null);
   const fullSliderRef = useRef<HTMLDivElement>(null);
-  const smallHiddenSliderRef = useRef<HTMLDivElement>(null);
-  const fullHiddenSliderRef = useRef<HTMLDivElement>(null);
 
   const isUsernameLocked = !!profile?.username;
 
@@ -91,7 +88,7 @@ export default function SetupProfile({ onComplete, fullPage = true }: { onComple
         photoURL, 
         hideName, 
         customName: hideName ? customName.trim() : '',
-        isHidden,
+        isHidden: false,
         uid: user.uid,
         displayName: user.displayName || 'Anonymous',
         status: 'online',
@@ -212,83 +209,6 @@ export default function SetupProfile({ onComplete, fullPage = true }: { onComple
           </div>
 
           
-          <div className="bg-gray-50 dark:bg-[#1a1a1a] rounded-xl p-4 border border-gray-200 dark:border-[#333]">
-            <div className="mb-4">
-              <h4 className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-orange-500" />
-                Скрытый профиль
-              </h4>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-3">
-                Вас нельзя будет найти через обычный поиск. Только по коду друга.
-              </p>
-              
-              <button
-                type="button"
-                onClick={() => setIsHidden(!isHidden)}
-                className={cn(
-                  "relative w-full h-12 rounded-full p-1 transition-colors duration-500 flex items-center cursor-pointer overflow-hidden",
-                  isHidden ? "bg-[#1a1a1a] dark:bg-white" : "bg-gray-200 dark:bg-[#333]"
-                )}
-              >
-                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-4 z-0">
-                   <motion.span 
-                     key={isHidden ? 'hidden' : 'visible'}
-                     initial={{ opacity: 0, scale: 0.9 }}
-                     animate={{ opacity: 1, scale: 1 }}
-                     transition={{ duration: 0.3 }}
-                     className={cn(
-                       "text-xs font-medium absolute",
-                       isHidden ? "text-white dark:text-black" : "text-gray-500 dark:text-gray-400"
-                     )}
-                   >
-                     {isHidden ? "Профиль скрыт" : "Профиль открыт"}
-                   </motion.span>
-                 </div>
-                 
-                 <motion.div
-                   layout
-                   transition={{ type: "spring", stiffness: 400, damping: 35 }}
-                   className={cn(
-                     "h-10 w-10 rounded-full shadow-md flex items-center justify-center z-10 shrink-0",
-                     isHidden ? "bg-[#333] dark:bg-black ml-auto" : "bg-white dark:bg-black ml-0"
-                   )}
-                 >
-                   <motion.div
-                     initial={false}
-                     animate={{ rotate: isHidden ? 360 : 0, scale: isHidden ? 1.1 : 1 }}
-                     transition={{ duration: 0.4 }}
-                   >
-                     {isHidden ? <ShieldAlert className="w-4 h-4 text-orange-500" /> : <Eye className="w-4 h-4 text-gray-500" />}
-                   </motion.div>
-                 </motion.div>
-              </button>
-            </div>
-            
-            {isHidden && (
-              <div className="mt-4 pt-4 border-t border-gray-200 dark:border-[#333]">
-                <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Ваш код друга:</p>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 bg-white dark:bg-black px-3 py-2 rounded-lg text-center font-mono font-bold tracking-widest border border-gray-200 dark:border-[#444] dark:text-white">
-                    {friendCode}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      navigator.clipboard.writeText(friendCode);
-                      const btn = e.currentTarget;
-                      const originalHtml = btn.innerHTML;
-                      btn.innerHTML = '<span class="text-xs font-medium">✓</span>';
-                      setTimeout(() => { btn.innerHTML = originalHtml; }, 2000);
-                    }}
-                    className="p-2 bg-white dark:bg-black rounded-lg border border-gray-200 dark:border-[#444] text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors"
-                  >
-                    <Copy className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
           <button 
             type="submit" 
             disabled={saving}
@@ -409,83 +329,6 @@ export default function SetupProfile({ onComplete, fullPage = true }: { onComple
           </div>
 
           
-          <div className="bg-gray-50 dark:bg-[#1a1a1a] rounded-xl p-4 border border-gray-200 dark:border-[#333]">
-            <div className="mb-4">
-              <h4 className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-orange-500" />
-                Скрытый профиль
-              </h4>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-3">
-                Вас нельзя будет найти через обычный поиск. Только по коду друга.
-              </p>
-              
-              <button
-                type="button"
-                onClick={() => setIsHidden(!isHidden)}
-                className={cn(
-                  "relative w-full h-14 rounded-full p-1.5 transition-colors duration-500 flex items-center cursor-pointer overflow-hidden",
-                  isHidden ? "bg-[#1a1a1a] dark:bg-white" : "bg-gray-200 dark:bg-[#333]"
-                )}
-              >
-                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-4 z-0">
-                   <motion.span 
-                     key={isHidden ? 'hidden' : 'visible'}
-                     initial={{ opacity: 0, scale: 0.9 }}
-                     animate={{ opacity: 1, scale: 1 }}
-                     transition={{ duration: 0.3 }}
-                     className={cn(
-                       "text-sm font-medium absolute",
-                       isHidden ? "text-white dark:text-black" : "text-gray-500 dark:text-gray-400"
-                     )}
-                   >
-                     {isHidden ? "Профиль скрыт" : "Профиль открыт"}
-                   </motion.span>
-                 </div>
-                 
-                 <motion.div
-                   layout
-                   transition={{ type: "spring", stiffness: 400, damping: 35 }}
-                   className={cn(
-                     "h-11 w-11 rounded-full shadow-md flex items-center justify-center z-10 shrink-0",
-                     isHidden ? "bg-[#333] dark:bg-black ml-auto" : "bg-white dark:bg-black ml-0"
-                   )}
-                 >
-                   <motion.div
-                     initial={false}
-                     animate={{ rotate: isHidden ? 360 : 0, scale: isHidden ? 1.1 : 1 }}
-                     transition={{ duration: 0.4 }}
-                   >
-                     {isHidden ? <ShieldAlert className="w-5 h-5 text-orange-500" /> : <Eye className="w-5 h-5 text-gray-500" />}
-                   </motion.div>
-                 </motion.div>
-              </button>
-            </div>
-            
-            {isHidden && (
-              <div className="mt-4 pt-4 border-t border-gray-200 dark:border-[#333]">
-                <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Ваш код друга:</p>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 bg-white dark:bg-black px-3 py-2 rounded-lg text-center font-mono font-bold tracking-widest border border-gray-200 dark:border-[#444] dark:text-white">
-                    {friendCode}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      navigator.clipboard.writeText(friendCode);
-                      const btn = e.currentTarget;
-                      const originalHtml = btn.innerHTML;
-                      btn.innerHTML = '<span class="text-xs font-medium">✓</span>';
-                      setTimeout(() => { btn.innerHTML = originalHtml; }, 2000);
-                    }}
-                    className="p-2 bg-white dark:bg-black rounded-lg border border-gray-200 dark:border-[#444] text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors"
-                  >
-                    <Copy className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
           <button 
             type="submit" 
             disabled={saving}

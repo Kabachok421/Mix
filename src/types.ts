@@ -33,17 +33,6 @@ export interface Chat {
   adminIds?: string[];
 }
 
-export interface Call {
-  id: string;
-  callerId: string;
-  participantIds: string[];
-  status: 'calling' | 'ringing' | 'accepted' | 'rejected' | 'ended';
-  offer?: any;
-  answer?: any;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
-}
-
 // Ссылка на сообщение, на которое отвечают (хранится копией, чтобы цитата работала и после удаления оригинала)
 export interface ReplyRef {
   id: string;
