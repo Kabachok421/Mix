@@ -3,6 +3,7 @@ import { useAuth } from './hooks/useAuth';
 import { useTheme } from './hooks/useTheme';
 import Login from './components/Login';
 import ChatList from './components/ChatList';
+import { Snow } from './components/Snow';
 import { NetworkTitle } from './components/NetworkTitle';
 import { watchConnection } from './hooks/useConnection';
 import ChatWindow from './components/ChatWindow';
@@ -315,6 +316,12 @@ export default function App() {
       </AnimatePresence>
 
       <AndroidUpdatePrompt />
+      <Snow
+        key={activeChatId || 'none'}
+        chatId={activeChatId || undefined}
+        myId={user.uid}
+        peerId={activeChatId && !activeChatId.startsWith('group_') ? activeChatId.split('_').find((id) => id !== user.uid) : null}
+      />
 
       <AnimatePresence>
         {showMiniProfile && profileBarRef.current && (

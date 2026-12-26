@@ -456,3 +456,6 @@ html.ocean { --mix-accent: #22d3ee; }
 /* Нет связи: аватарки размыты */
 .mix-avatar { transition: filter 0.4s; }
 html.net-offline .mix-avatar { filter: blur(4px); }
+
+/* Снег: провести пальцем по сугробу без прокрутки */
+[data-snow-ledge] { touch-action: none; }

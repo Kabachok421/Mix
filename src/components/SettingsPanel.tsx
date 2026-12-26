@@ -12,6 +12,7 @@ import { useAuth } from '../hooks/useAuth';
 import { Avatar } from './Avatar';
 import { isAndroidApp } from '../lib/platform';
 import { App as CapApp } from '@capacitor/app';
+import { isSnowSeason, useSnowEnabled } from '../lib/snowSetting';
 import { useUpdater } from '../hooks/useUpdater';
 import { cn } from '../lib/utils';
 
@@ -51,6 +52,7 @@ export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpe
   const [dir, setDir] = useState(1);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { profile } = useAuth();
+  const [snow, setSnow] = useSnowEnabled();
   const [phone] = useState(isPhone);
   // На телефоне сначала показываем список разделов
   const [inList, setInList] = useState(() => isPhone() && (!initialTab || initialTab === 'profile'));
@@ -255,6 +257,19 @@ export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpe
                       ))}
                     </div>
                   </div>
+                  {isSnowSeason() && (
+                    <label className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-gray-200 dark:border-[#333] cursor-pointer">
+                      <span className="text-sm font-medium dark:text-white">Новогодний снег</span>
+                      <input type="checkbox" className="sr-only peer" checked={snow} onChange={(e) => setSnow(e.target.checked)} />
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'relative h-6 w-11 shrink-0 rounded-full transition-colors after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-md after:transition-transform',
+                          snow ? 'bg-[#5A5A40] dark:bg-[#A0A080] after:translate-x-5' : 'bg-gray-300 dark:bg-gray-700'
+                        )}
+                      />
+                    </label>
+                  )}
                   <AppearanceSettings />
                 </div>
               )}

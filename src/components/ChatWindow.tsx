@@ -1098,7 +1098,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSend} className="relative isolate flex items-center gap-3 p-2 rounded-[28px] transition-all">
+          <form onSubmit={handleSend} data-snow-ledge className="relative isolate flex items-center gap-3 p-2 rounded-[28px] transition-all">
             <div aria-hidden="true" className="glass-bar absolute inset-0 -z-10 rounded-[28px] pointer-events-none" />
             <button type="button" className="p-2 hover:bg-gray-200 dark:hover:bg-[#222] rounded-full text-gray-400 transition-colors">
               <Smile className="w-5 h-5" />

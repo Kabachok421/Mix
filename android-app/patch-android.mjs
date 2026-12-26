@@ -49,6 +49,7 @@ const perms = [
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.FOREGROUND_SERVICE', // работа в фоне
   'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
+  'android.permission.VIBRATE', // попадание снежка
   'android.permission.REQUEST_INSTALL_PACKAGES', // установка скачанных обновлений приложения
 ];
 const add = perms.filter((p) => !man.includes(`"${p}"`)).map((p) => `    <uses-permission android:name="${p}" />`);
