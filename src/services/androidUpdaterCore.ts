@@ -48,10 +48,11 @@ export function findLatestApkRelease(releases: ReleaseInfo[]): ApkRelease | null
   let best: { rel: ApkRelease; ver: NonNullable<ReturnType<typeof parseVersion>> } | null = null;
   for (const r of releases) {
     if (r.draft || r.prerelease) continue;
-    const ver = parseVersion(r.tag_name);
     const asset = r.assets?.find((a) => APK_NAME.test(a.name));
+    const version = asset?.name.slice(4, -4) ?? '';
+    const ver = parseVersion(version);
     if (!ver || !asset) continue;
-    if (!best || compareVersions(ver, best.ver) > 0) best = { rel: { tag: r.tag_name, url: asset.browser_download_url, name: asset.name }, ver };
+    if (!best || compareVersions(ver, best.ver) > 0) best = { rel: { tag: version, url: asset.browser_download_url, name: asset.name }, ver };
   }
   return best?.rel ?? null;
 }
