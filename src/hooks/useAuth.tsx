@@ -3,6 +3,7 @@ import { onAuthStateChanged, User, signInWithPopup, signInWithCredential, Google
 import { auth, googleProvider, db } from '../lib/firebase';
 import { doc, setDoc, serverTimestamp, getDoc, onSnapshot, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { UserProfile } from '../types';
+import { unregisterPush } from '../services/pushService';
 import { accountRef, ensureAccount, migrateAllAccounts } from '../services/account';
 import { p2p } from '../services/p2pFirestore';
 import { isAndroidApp } from '../lib/platform';
@@ -208,6 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         new Promise((resolve) => setTimeout(resolve, 2000)),
       ]);
     }
+    if (auth.currentUser) await unregisterPush(auth.currentUser.uid);
     await signOut(auth);
     // Стираем сохранённую переписку: следующий вошедший на этом устройстве не должен её получить
     try {

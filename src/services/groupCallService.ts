@@ -5,6 +5,7 @@
 
 import { addDoc, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { sendPush } from './pushService';
 import { getIceServers } from '../lib/iceServers';
 import { calls, camera, gathered, getMedia, setGroupBusy } from './callService';
 
@@ -270,6 +271,7 @@ export const groupCalls = {
         });
         if (session !== mine) return stopRinging(ref.id);
         ringId = ref.id;
+        void sendPush({ callId: ref.id });
         setTimeout(() => stopRinging(ref.id), RING_MS);
       }
     } catch (e: any) {

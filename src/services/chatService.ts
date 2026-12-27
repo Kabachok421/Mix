@@ -15,6 +15,7 @@ import {
   limit,
   writeBatch
 } from 'firebase/firestore';
+import { sendPush } from './pushService';
 import { accountRef, codeRef, isFriendCode } from './account';
 import { db, auth, handleFirestoreError } from '../lib/firebase';
 import { Chat, Message, UserProfile, ChangelogItem } from '../types';
@@ -112,6 +113,7 @@ export const chatService = {
       }
 
       const messageRef = await addDoc(messagesRef, messageData);
+      void sendPush({ chatId, messageId: messageRef.id });
 
       let lastMessageText = '';
       switch (messageData.type) {

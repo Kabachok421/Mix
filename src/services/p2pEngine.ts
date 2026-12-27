@@ -42,6 +42,7 @@ interface EngineOptions {
   now?: () => number;
   answerTimeoutMs?: number;
   requestTtlMs?: number;
+  retryDelayMs?: number;
 }
 
 function waitForIce(pc: RTCPeerConnection, maxMs: number): Promise<void> {
@@ -178,15 +179,65 @@ export function createP2PEngine(opts: EngineOptions) {
   };
 
   // ---------- Получатель ----------
-  // Можно вызывать повторно с тем же sink: передача продолжится с места обрыва.
-  async function download(args: {
+  const BIG_FILE = 20 * 1024 * 1024;
+  let queue: Promise<void> = Promise.resolve(); // большие файлы качаются по одному: вместе они мешают друг другу
+
+  const pause = (ms: number, signal?: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, ms);
+      signal?.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+    });
+  const checkCancelled = (signal?: AbortSignal) => {
+    if (signal?.aborted) throw new TransferError('Отменено', 'cancelled');
+  };
+
+  // Ждёт очереди и сам докачивает после обрывов
+  async function download(args: Parameters<typeof attempt>[0]): Promise<void> {
+    let release = () => {};
+    if (args.size > BIG_FILE) {
+      const before = queue;
+      const mine = new Promise<void>((resolve) => (release = resolve));
+      queue = before.then(() => mine);
+      args.onState?.('queued');
+      await Promise.race([before, new Promise<void>((resolve) => args.signal?.addEventListener('abort', () => resolve(), { once: true }))]);
+    }
+    try {
+      let fruitless = 0; // попытки подряд без единого нового байта
+      let everGot = args.sink.received > 0;
+      for (;;) {
+        checkCancelled(args.signal);
+        const before = args.sink.received;
+        try {
+          return await attempt(args);
+        } catch (e) {
+          if (!(e instanceof TransferError) || !['interrupted', 'timeout', 'unavailable'].includes(e.code)) throw e;
+          if (args.sink.received > before) {
+            everGot = true;
+            fruitless = 0;
+          } else fruitless++;
+          // Ни одного байта за всё время: скорее всего сеть не пропускает, долго пробовать незачем
+          if ((e.code === 'unavailable' && !everGot) || fruitless >= (everGot ? 6 : 2)) {
+            if (everGot && e.code === 'interrupted') throw new TransferError('Связь с отправителем оборвалась. Нажмите «Продолжить».', 'interrupted', args.sink.received);
+            throw e;
+          }
+          args.onState?.('reconnecting');
+          await pause((opts.retryDelayMs ?? 2000) * Math.max(1, fruitless * 2), args.signal);
+        }
+      }
+    } finally {
+      release();
+    }
+  }
+
+  // Одна попытка. Можно вызывать повторно с тем же sink: передача продолжится с места обрыва.
+  async function attempt(args: {
     chatId: string;
     messageId: string;
     senderId: string;
     size: number;
     sink: DownloadSink;
     signal?: AbortSignal;
-    onState?: (s: 'connecting' | 'transferring') => void;
+    onState?: (s: 'queued' | 'reconnecting' | 'connecting' | 'transferring') => void;
     onProgress?: (received: number, total: number) => void;
   }): Promise<void> {
     const uid = opts.getUserId();
@@ -202,8 +253,11 @@ export function createP2PEngine(opts: EngineOptions) {
     let failReject: (e: Error) => void = () => {};
     const failure = new Promise<never>((_, reject) => (failReject = reject));
     failure.catch(() => {});
+    const lost = new AbortController();
     const fail = (e: Error) => {
-      failReject(e);
+      lost.abort();
+      // Ошибку отдаём только после того, как всё полученное записано на диск: иначе повтор начал бы не с того места
+      void transfer.catch(() => {}).then(() => failReject(e));
       try {
         dc.close();
       } catch {
@@ -214,6 +268,7 @@ export function createP2PEngine(opts: EngineOptions) {
     args.onState?.('connecting');
     const transfer = receiveFile(dc, sink, {
       size: args.size,
+      lost: lost.signal,
       signal: args.signal,
       onProgress: (received, total) => {
         args.onState?.('transferring');
@@ -260,7 +315,13 @@ export function createP2PEngine(opts: EngineOptions) {
           pc.setRemoteDescription(JSON.parse(d.answer)).catch((e) => fail(new TransferError(e?.message || 'Ошибка соединения', 'interrupted', sink.received)));
         }
       });
-      await Promise.race([transfer, failure]);
+      try {
+        await Promise.race([transfer, failure]);
+      } catch (e) {
+        // Обрыв канала: ждём настоящую причину, если она уже известна
+        if (lost.signal.aborted) await failure;
+        throw e;
+      }
     } finally {
       cleanup();
       transfer.catch(() => {});

@@ -4,6 +4,7 @@
 
 import { addDoc, collection, doc, onSnapshot, query, runTransaction, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { sendPush } from './pushService';
 import { getIceServers } from '../lib/iceServers';
 
 export type EndReason = 'ended' | 'rejected' | 'busy' | 'missed' | 'failed';
@@ -200,6 +201,7 @@ export const calls = {
       });
       if (mine !== session) return void mark(ref.id, 'ended'); // сбросили, пока звонок создавался
       callId = ref.id;
+      void sendPush({ callId: ref.id });
       watchCall(ref.id);
       timers.push(setTimeout(() => finish('missed', true), RING_MS));
     } catch (e: any) {

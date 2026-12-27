@@ -49,9 +49,6 @@ const perms = [
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.FOREGROUND_SERVICE', // работа в фоне
   'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
-  'android.permission.CAMERA', // звонки
-  'android.permission.RECORD_AUDIO',
-  'android.permission.MODIFY_AUDIO_SETTINGS',
   'android.permission.FOREGROUND_SERVICE_MICROPHONE',
   'android.permission.VIBRATE', // попадание снежка
   'android.permission.REQUEST_INSTALL_PACKAGES', // установка скачанных обновлений приложения
@@ -88,16 +85,38 @@ if (!man.includes('.MixService')) {
     </application>`
   );
 }
+if (!man.includes('.MixPushService')) {
+  man = man.replace(
+    '</application>',
+    `    <service android:name=".MixPushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+    </application>`
+  );
+}
 write(manPath, man);
 
+// Приём push-уведомлений (Firebase Cloud Messaging)
+const appGradle = path.join(appDir, 'build.gradle');
+let gradle = read(appGradle);
+if (!gradle.includes('firebase-messaging')) {
+  if (!/^dependencies\s*\{/m.test(gradle)) fail('в app/build.gradle нет блока dependencies');
+  gradle = gradle.replace(
+    /^dependencies\s*\{/m,
+    "dependencies {\n    implementation platform('com.google.firebase:firebase-bom:33.7.0')\n    implementation 'com.google.firebase:firebase-messaging'"
+  );
+  write(appGradle, gradle);
+}
+
 // 4. Версия приложения
-const gradlePath = path.join(appDir, 'build.gradle');
-let gradle = read(gradlePath);
+gradle = read(appGradle);
 const versionName = process.env.VERSION_NAME || '1.0.0';
 const versionCode = process.env.VERSION_CODE || '1';
 if (!/versionCode\s+\d+/.test(gradle) || !/versionName\s+"[^"]*"/.test(gradle)) fail('в app/build.gradle не нашлись versionCode и versionName');
 gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`).replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
-write(gradlePath, gradle);
+write(appGradle, gradle);
 
 // 5. Иконка: убираем стандартные и кладём свои
 const resDir = path.join(mainDir, 'res');
@@ -136,7 +155,7 @@ if (!mainActivity) fail('в проекте не нашёлся MainActivity.java
 const pkg = /package\s+([\w.]+)\s*;/.exec(read(mainActivity));
 if (!pkg) fail('в MainActivity.java не нашлась строка package');
 const javaDir = path.dirname(mainActivity);
-for (const name of ['ApkInstallerPlugin.java', 'MixNativePlugin.java', 'MixService.java']) {
+for (const name of ['ApkInstallerPlugin.java', 'MixNativePlugin.java', 'MixService.java', 'MixPushService.java']) {
   write(path.join(javaDir, name), read(path.join(here, name)).replace(/__PACKAGE__/g, pkg[1]));
 }
 write(

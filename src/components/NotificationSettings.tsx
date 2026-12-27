@@ -179,7 +179,7 @@ export function NotificationSettings() {
         </div>
         )}
 
-        {isAndroidApp() && (
+        {isAndroidApp() && !notificationService.pushActive && (
           <label className="flex items-center justify-between p-3 rounded-2xl border border-gray-200 dark:border-[#333] cursor-pointer gap-3">
             <span className="min-w-0">
               <span className="block text-xs md:text-sm font-medium text-gray-900 dark:text-gray-100">Работа в фоне</span>

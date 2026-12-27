@@ -35,6 +35,7 @@ class NotificationService {
   private inAppNotificationListeners: Array<(notif: InAppNotification) => void> = [];
 
   private androidPermission: NotificationPermission = 'denied';
+  public pushActive = false; // телефон получает push: постоянная служба и свои уведомления не нужны
   private openChat: ((chatId: string) => void) | null = null;
 
   constructor() {
@@ -340,7 +341,7 @@ class NotificationService {
 
   public notifyIncomingCall(chatId: string, name: string) {
     (window as any).mixApp?.showWindow?.(); // Windows: окно может лежать в трее
-    if (!document.hidden || !this.settings.desktopEnabled) return;
+    if (!document.hidden || !this.settings.desktopEnabled || this.pushActive) return;
     if (isAndroidApp()) {
       MixNative.show({ chatId, title: name, body: '📞 Входящий звонок', sound: true }).catch(console.warn);
     } else if (this.isDesktopNotificationSupported() && Notification.permission === 'granted') {
@@ -356,9 +357,14 @@ class NotificationService {
     else this.applyBackground();
   }
 
+  public setPushActive(active: boolean) {
+    this.pushActive = active;
+    this.applyBackground();
+  }
+
   public applyBackground() {
     if (!isAndroidApp()) return;
-    const call = this.settings.backgroundEnabled ? MixNative.startBackground() : MixNative.stopBackground();
+    const call = this.settings.backgroundEnabled && !this.pushActive ? MixNative.startBackground() : MixNative.stopBackground();
     call.catch(console.warn);
   }
 
@@ -405,7 +411,7 @@ class NotificationService {
     }
 
     // Trigger Browser Desktop Notification if enabled and allowed
-    if (androidHidden && this.settings.desktopEnabled) {
+    if (androidHidden && this.settings.desktopEnabled && !this.pushActive) {
       MixNative.show({ chatId, title: senderName, body: text, sound: this.settings.soundEnabled }).catch(console.warn);
     } else if (!isAndroidApp() && this.settings.desktopEnabled && this.isDesktopNotificationSupported() && Notification.permission === 'granted') {
       try {

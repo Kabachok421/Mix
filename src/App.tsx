@@ -3,6 +3,7 @@ import { useAuth } from './hooks/useAuth';
 import { useTheme } from './hooks/useTheme';
 import Login from './components/Login';
 import ChatList from './components/ChatList';
+import { registerPush } from './services/pushService';
 import { Snow } from './components/Snow';
 import { NetworkTitle } from './components/NetworkTitle';
 import { watchConnection } from './hooks/useConnection';
@@ -68,7 +69,9 @@ export default function App() {
   // Android: фоновая работа, пока пользователь вошёл в аккаунт
   useEffect(() => {
     if (!user?.uid) return;
-    return notificationService.startAndroidSession((id) => setActiveChatId(id));
+    const stop = notificationService.startAndroidSession((id) => setActiveChatId(id));
+    void registerPush(user.uid).then((active) => notificationService.setPushActive(active));
+    return stop;
   }, [user?.uid]);
 
   // Global listener for incoming messages to trigger notifications

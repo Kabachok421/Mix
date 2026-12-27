@@ -20,6 +20,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 /** System notifications about messages and the background service. */
 @CapacitorPlugin(
@@ -27,13 +28,48 @@ import com.getcapacitor.annotation.PermissionCallback;
         permissions = { @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }) })
 public class MixNativePlugin extends Plugin {
 
-    private static final String CHAT_EXTRA = "mixChatId";
+    static final String CHAT_EXTRA = "mixChatId";
     private static final String CHANNEL_SOUND = "mix_messages";
     private static final String CHANNEL_SILENT = "mix_messages_silent";
-    private static final int MESSAGE_ID = 2;
+    static final int MESSAGE_ID = 2;
+
+    static volatile boolean visible; // the app is on screen: push notifications are not needed
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        visible = true;
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        visible = false;
+    }
+
+    @PluginMethod
+    public void pushToken(PluginCall call) {
+        FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+            if (task.isSuccessful()) {
+                JSObject result = new JSObject();
+                result.put("token", task.getResult());
+                call.resolve(result);
+            } else {
+                call.reject("No push token");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void setPushUser(PluginCall call) {
+        getContext().getSharedPreferences("mix_push", Context.MODE_PRIVATE)
+                .edit().putString("uid", call.getString("uid", "")).apply();
+        call.resolve();
+    }
 
     @Override
     public void load() {
+        visible = true;
         openFromIntent(getActivity().getIntent());
     }
 

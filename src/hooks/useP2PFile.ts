@@ -8,6 +8,8 @@ import type { Message } from '../types';
 export type P2PState =
   | { phase: 'idle' }
   | { phase: 'connecting' }
+  | { phase: 'queued' }
+  | { phase: 'reconnecting' }
   | { phase: 'transferring'; received: number; total: number; speed: number }
   | { phase: 'saved'; previewUrl: string | null; savedTo: 'disk' | 'downloads' | 'documents' }
   | { phase: 'error'; message: string; received: number; resumable: boolean };
@@ -74,6 +76,9 @@ function startDownload(chatId: string, msg: Message) {
         size,
         sink: job.sink,
         signal: job.abort.signal,
+        onState: (s) => {
+          if (s !== 'transferring') setState(job, { phase: s });
+        },
         onProgress: (received, total) => {
           const now = performance.now();
           if (now - lastT >= 700) {

@@ -69,7 +69,7 @@ const iconBtn = 'shrink-0 p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-whi
 
 function ReceiverFile({ message, chatId }: { message: Message; chatId: string }) {
   const { state, start, cancel } = useP2PFile(chatId, message);
-  const busy = state.phase === 'connecting' || state.phase === 'transferring';
+  const busy = ['queued', 'reconnecting', 'connecting', 'transferring'].includes(state.phase);
 
   let action: React.ReactNode = null;
   if (state.phase === 'idle') {
@@ -99,11 +99,11 @@ function ReceiverFile({ message, chatId }: { message: Message; chatId: string })
   let status: React.ReactNode = null;
   if (state.phase === 'idle') {
     status = <p className="opacity-70">Файл передаётся напрямую от отправителя, он должен быть в сети.</p>;
-  } else if (state.phase === 'connecting') {
+  } else if (state.phase === 'connecting' || state.phase === 'queued' || state.phase === 'reconnecting') {
     status = (
       <p className="flex items-center gap-1.5 opacity-80">
         <Loader2 className="w-3 h-3 animate-spin" />
-        Подключение к отправителю...
+        {state.phase === 'queued' ? 'В очереди: начнётся после предыдущего файла' : state.phase === 'reconnecting' ? 'Связь прервалась, продолжаем...' : 'Подключение к отправителю...'}
       </p>
     );
   } else if (state.phase === 'transferring') {

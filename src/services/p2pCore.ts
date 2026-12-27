@@ -124,7 +124,7 @@ export function serveFile(
 export function receiveFile(
   dc: RTCDataChannel,
   sink: Sink,
-  opts: { size: number; signal?: AbortSignal; onProgress?: (received: number, total: number) => void; startTimeoutMs?: number }
+  opts: { size: number; lost?: AbortSignal; signal?: AbortSignal; onProgress?: (received: number, total: number) => void; startTimeoutMs?: number }
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     dc.binaryType = 'arraybuffer';
@@ -156,6 +156,12 @@ export function receiveFile(
       chain.then(() => fail('Отменено', 'cancelled'));
     };
     const timer = setTimeout(() => fail('Отправитель не начал передачу', 'timeout'), opts.startTimeoutMs ?? 30000);
+
+    // Связь пропала: новых кусков не берём, уже пришедшие дописываем и только потом выходим
+    opts.lost?.addEventListener('abort', () => {
+      dc.onmessage = null;
+      chain.then(() => fail('Соединение прервано', 'interrupted'));
+    });
 
     if (opts.signal?.aborted) onAbort();
     else opts.signal?.addEventListener('abort', onAbort);
