@@ -9,13 +9,18 @@ on:
     paths-ignore:
       - '**.md'
   workflow_dispatch:
+    inputs:
+      tag: { description: 'Тег, например 1.5 (пусто = следующий)', required: false }
+      title: { description: 'Название', required: false }
+      notes: { description: 'Что нового', required: false }
+      prerelease: { description: 'Пререлиз', type: boolean, default: false }
 
 permissions:
   contents: write
 
 concurrency:
   group: release
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   # Номер версии: 1.0, 1.1, ... 1.9, 2.0 и так далее. Считаются только вышедшие релизы,
@@ -26,6 +31,10 @@ jobs:
       version: ${{ steps.next.outputs.version }} # 1.1.0: для Windows и тега релиза
       display: ${{ steps.next.outputs.display }} # 1.1: то, что видит пользователь
       code: ${{ steps.next.outputs.code }} # versionCode для Android
+      tag: ${{ steps.next.outputs.tag }}
+      exists: ${{ steps.next.outputs.exists }}
+      title: ${{ steps.next.outputs.title }}
+      latest: ${{ steps.next.outputs.latest }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,8 +46,11 @@ jobs:
         id: next
         env:
           GH_TOKEN: ${{ github.token }}
+          REQ_TAG: ${{ inputs.tag }}
+          REQ_TITLE: ${{ inputs.title }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.draft==false) | .tag_name' | node scripts/next-version.mjs | tee -a "$GITHUB_OUTPUT"
+          set -o pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.draft==false) | {tag_name, name, prerelease, assets: [.assets[].name]} | @json' | node scripts/next-version.mjs | tee -a "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -102,18 +114,30 @@ jobs:
           exit 1
 
       - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ env.VERSION }}
-          name: Mix ${{ needs.version.outputs.display }}
-          body: ${{ github.event.head_commit.message }}
-          target_commitish: ${{ github.sha }}
-          make_latest: true
-          fail_on_unmatched_files: true
-          files: |
-            desktop/release/Mix-Setup-${{ env.VERSION }}.exe
-            desktop/release/Mix-Setup-${{ env.VERSION }}.exe.blockmap
-            desktop/release/latest.yml
+        shell: bash
+        working-directory: desktop/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          TITLE: ${{ needs.version.outputs.title }}
+          EXISTS: ${{ needs.version.outputs.exists }}
+          LATEST: ${{ needs.version.outputs.latest }}
+          PRE: ${{ inputs.prerelease == true }}
+          NOTES: ${{ inputs.notes || github.event.head_commit.message }}
+        run: |
+          printf '%s' "$NOTES" > notes.txt
+          FILES="Mix-Setup-$VERSION.exe Mix-Setup-$VERSION.exe.blockmap"
+          if [ "$PRE" = true ]; then LATEST=false; fi
+          if [ "$EXISTS" = true ]; then
+            gh release upload "$TAG" $FILES --clobber
+            gh release upload "$TAG" latest.yml --clobber
+            gh release edit "$TAG" --prerelease=$PRE --latest=$LATEST
+            if [ -s notes.txt ]; then gh release edit "$TAG" --notes-file notes.txt; fi
+            gh release view "$TAG" --json assets --jq '.assets[].name' | grep '^Mix-Setup-' | grep -v "^Mix-Setup-$VERSION\." | while read -r f; do gh release delete-asset "$TAG" "$f" -y; done || true
+          else
+            gh release create "$TAG" $FILES latest.yml --title "$TITLE" --notes-file notes.txt --target "$GITHUB_SHA" --prerelease=$PRE --latest=$LATEST
+          fi
 
   # Приложение для Android. Включается после настройки (инструкция в android-app/README.md):
   # в Settings -> Secrets and variables -> Actions -> Variables создайте переменную ANDROID_ENABLED со значением true.
@@ -180,4 +204,8 @@ jobs:
       - name: Attach APK to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "v$VERSION" "Mix-$DISPLAY_VERSION.apk" --clobber
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          gh release upload "$TAG" "Mix-$DISPLAY_VERSION.apk" --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name' | grep '\.apk$' | grep -vx "Mix-$DISPLAY_VERSION.apk" | while read -r f; do gh release delete-asset "$TAG" "$f" -y; done || true
