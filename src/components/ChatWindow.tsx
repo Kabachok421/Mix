@@ -29,6 +29,7 @@ import { FileMessage } from './FileMessage';
 import TypingIndicator from './TypingIndicator';
 import { calls } from '../services/callService';
 import { GroupCallButtons } from './GroupCallButtons';
+import { setBlocked, watchBlocked } from '../services/blockService';
 import { MessageStatusIndicator } from './MessageStatusIndicator';
 import { GroupInfoModal } from './GroupInfoModal';
 
@@ -51,6 +52,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
   const [showProfile, setShowProfile] = useState(false);
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [blocked, setBlockedState] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const typingActiveRef = useRef(false); // «печатает» уже отправлено
@@ -198,6 +200,12 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
     if (Date.now() - openedRef.current.at < 1500) el.scrollTop = el.scrollHeight;
     else el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages, chatId]);
+
+  useEffect(() => {
+    setBlockedState(false);
+    const other = chatId.startsWith('group_') ? undefined : chatId.split('_').find((id) => id !== user?.uid);
+    if (user && other) return watchBlocked(user.uid, other, setBlockedState);
+  }, [chatId, user]);
 
   useEffect(() => {
     atBottomRef.current = true;
@@ -475,7 +483,13 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
       chatService.setTypingStatus(chatId, user.uid, false);
     }
 
-    await chatService.sendMessage(chatId, user.uid, getUserDisplayName(profile as UserProfile) || user.displayName || 'Anonymous', { text, type: 'text', replyTo: reply || undefined, embed: linkPreview.embed || undefined });
+    try {
+      await chatService.sendMessage(chatId, user.uid, getUserDisplayName(profile as UserProfile) || user.displayName || 'Anonymous', { text, type: 'text', replyTo: reply || undefined, embed: linkPreview.embed || undefined });
+    } catch (err) {
+      console.warn('send:', err);
+      setInput(text);
+      setUploadError('Сообщение не отправлено. Возможно, собеседник ограничил переписку.');
+    }
   };
 
   // --- Вложения ---
@@ -692,6 +706,10 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
   };
 
   const isGroup = !!currentChat?.isGroup;
+  const changeBlock = (value: boolean) => {
+    if (!user || !otherUser) return;
+    setBlocked(user.uid, otherUser.uid, value).catch((e) => setUploadError(`Не удалось изменить чёрный список: ${e.message}`));
+  };
   const onlineCount = (Object.values(groupMembersMap) as UserProfile[]).filter(m => isUserOnline(m)).length;
 
   return (
@@ -861,7 +879,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
             >
               <Users className="w-5 h-5" />
             </button>
-          ) : otherUser ? (
+          ) : otherUser && !blocked ? (
             <>
               <button
                 type="button"
@@ -915,6 +933,18 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
                     >
                       <Info className="w-4 h-4 text-blue-500" />
                       О группе
+                    </button>
+                  )}
+                  {!isGroup && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowMenu(false);
+                        changeBlock(!blocked);
+                      }}
+                      className="w-full text-left px-4 py-3 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 border-b border-gray-100 dark:border-[#2a2a2a]"
+                    >
+                      {blocked ? 'Разблокировать' : 'Заблокировать'}
                     </button>
                   )}
                   <button
@@ -1207,7 +1237,11 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
           </div>
         )}
 
-        {isRecording ? (
+        {blocked && !isGroup ? (
+          <button type="button" onClick={() => changeBlock(false)} className="w-full py-4 rounded-[28px] text-sm font-medium text-blue-500 bg-gray-100 dark:bg-[#1a1a1a]">
+            Вы заблокировали пользователя. Разблокировать
+          </button>
+        ) : isRecording ? (
           <div className="flex items-center gap-3 bg-blue-50 dark:bg-blue-900/10 p-2 rounded-[24px] border border-blue-100 dark:border-blue-900/30 transition-all">
             <div className="flex-1 flex items-center gap-3 px-3">
               <motion.div
