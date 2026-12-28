@@ -57,6 +57,8 @@ export interface Message {
   replyTo?: ReplyRef;
   mimeType?: string; // тип файла (для файлов, переданных напрямую)
   p2p?: boolean; // файл передаётся напрямую между устройствами: в сообщении только описание
+  reactions?: Record<string, string>; // uid → эмодзи
+  forwardedFrom?: string;
   editedAt?: Timestamp; // когда сообщение изменили (есть только у изменённых)
   embed?: LinkEmbed; // вложение-превью первой ссылки (как в Discord)
   // Message delivery and read status indicators

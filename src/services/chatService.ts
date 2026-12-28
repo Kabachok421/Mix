@@ -99,6 +99,7 @@ export const chatService = {
       if (data.fileSize) messageData.fileSize = data.fileSize;
       if (data.duration) messageData.duration = data.duration;
       if (data.mimeType) messageData.mimeType = String(data.mimeType).slice(0, 120);
+      if (data.forwardedFrom) messageData.forwardedFrom = String(data.forwardedFrom).slice(0, 60);
       if (data.p2p) messageData.p2p = true; // файл передаётся напрямую между устройствами, в сообщении только описание
       const embed = sanitizeEmbed(data.embed);
       if (embed) messageData.embed = embed;

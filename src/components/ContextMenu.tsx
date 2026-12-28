@@ -52,7 +52,9 @@ export function ContextMenuPanel({
   style,
   animateState = 'open',
   panelRef,
+  header,
 }: {
+  header?: React.ReactNode;
   items: ContextMenuItem[];
   anim: MenuAnim;
   onSelect?: (item: ContextMenuItem) => void;
@@ -73,6 +75,7 @@ export function ContextMenuPanel({
       className={cn('glass-menu isolate min-w-[190px] py-1.5 overflow-hidden select-none', className)}
       style={style}
     >
+      {header}
       {items.map((item) => (
         <motion.button
           key={item.id}
@@ -99,7 +102,9 @@ export function MessageContextMenu({
   y,
   items,
   onClose,
+  header,
 }: {
+  header?: React.ReactNode;
   x: number;
   y: number;
   items: ContextMenuItem[];
@@ -153,6 +158,7 @@ export function MessageContextMenu({
   return createPortal(
     <ContextMenuPanel
       panelRef={ref}
+      header={header}
       items={items}
       anim={menuAnim}
       animateState={pos ? 'open' : 'closed'}

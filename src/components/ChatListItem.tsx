@@ -11,6 +11,7 @@ import { UserStatus } from './UserStatus';
 import { MessageStatusIndicator } from './MessageStatusIndicator';
 import { Users } from 'lucide-react';
 import { motion } from 'motion/react';
+import { getDraft, isSaved } from '../services/features';
 
 interface ChatListItemProps {
   key?: React.Key;
@@ -156,7 +157,7 @@ export default function ChatListItem({ chat, otherUser, isActive, onClick }: Cha
             )}>
               {chat.isGroup 
                 ? (chat.groupName || 'Групповой чат') 
-                : (otherUser ? <UserName user={otherUser} /> : 'Загрузка...')}
+                : isSaved(chat.id) ? '🔖 Избранное' : (otherUser ? <UserName user={otherUser} /> : 'Загрузка...')}
             </h3>
             {chat.isGroup && (
               <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-gray-100 dark:bg-[#252525] text-gray-500 dark:text-gray-400 font-medium shrink-0">
@@ -186,6 +187,8 @@ export default function ChatListItem({ chat, otherUser, isActive, onClick }: Cha
                 <motion.span animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.4 }} className="w-1 h-1 bg-blue-500 rounded-full" />
               </span>
             </div>
+          ) : !isActive && user && getDraft(user.uid, chat.id) ? (
+            <span className="truncate text-gray-400"><span className="text-red-500">Черновик: </span>{getDraft(user.uid, chat.id)}</span>
           ) : lastText && lastText !== 'Chat started' ? (
             <div className="flex items-center gap-1 min-w-0">
               {isSentByMe && lastMsg && user && (

@@ -29,6 +29,8 @@ import { FileMessage } from './FileMessage';
 import TypingIndicator from './TypingIndicator';
 import { calls } from '../services/callService';
 import { GroupCallButtons } from './GroupCallButtons';
+import { ForwardDialog, SearchBar } from './ChatExtras';
+import { REACTIONS, toggleReaction, watchMuted, setMuted, getDraft, setDraft, isSaved, forwardMessages } from '../services/features';
 import { setBlocked, watchBlocked } from '../services/blockService';
 import { MessageStatusIndicator } from './MessageStatusIndicator';
 import { GroupInfoModal } from './GroupInfoModal';
@@ -53,6 +55,10 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [blocked, setBlockedState] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [muted, setMutedState] = useState(false);
+  const [forwarding, setForwarding] = useState<Message[] | null>(null);
+  const draftChatRef = useRef('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const typingActiveRef = useRef(false); // «печатает» уже отправлено
@@ -157,7 +163,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
     });
 
     // 1-on-1 other user info
-    const participantIds = chatId.split('_');
+    const participantIds = isSaved(chatId) ? [] : chatId.split('_');
     const otherUserId = participantIds.find(id => id !== user.uid);
 
     let unsubscribeProfile: (() => void) | undefined;
@@ -203,7 +209,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
 
   useEffect(() => {
     setBlockedState(false);
-    const other = chatId.startsWith('group_') ? undefined : chatId.split('_').find((id) => id !== user?.uid);
+    const other = chatId.startsWith('group_') || isSaved(chatId) ? undefined : chatId.split('_').find((id) => id !== user?.uid);
     if (user && other) return watchBlocked(user.uid, other, setBlockedState);
   }, [chatId, user]);
 
@@ -278,7 +284,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
   };
 
   // --- Контекстное меню сообщения (правый клик, кнопка «⋯», долгое нажатие) ---
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; items: ContextMenuItem[]; msg?: Message } | null>(null);
   const longPressRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -364,6 +370,9 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
         },
       });
     }
+    if (!msg.p2p && msg.type !== 'system') {
+      items.push({ id: 'forward', label: 'Переслать', icon: <Share2 className="w-4 h-4" />, onClick: () => setForwarding([msg]) });
+    }
     items.push({ id: 'select', label: 'Выбрать', icon: <CheckCircle2 className="w-4 h-4" />, onClick: () => setSelected(new Set([msg.id])) });
     items.push({
       id: 'hide',
@@ -385,7 +394,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
   };
 
   const openMessageMenu = (msg: Message, x: number, y: number) => {
-    if (!selected) setCtxMenu({ x, y, items: menuItemsFor(msg) });
+    if (!selected) setCtxMenu({ x, y, items: menuItemsFor(msg), msg });
   };
 
   const cancelLongPress = () => {
@@ -435,6 +444,34 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
     void el.offsetWidth; // перезапуск анимации
     el.classList.add('msg-flash');
     setTimeout(() => el.classList.remove('msg-flash'), 1400);
+  };
+
+  useEffect(() => {
+    if (user && !editing && draftChatRef.current === chatId) setDraft(user.uid, chatId, input);
+  }, [input]);
+
+  useEffect(() => {
+    setSearching(false);
+    setForwarding(null);
+    if (!user) return;
+    draftChatRef.current = chatId;
+    setInput(getDraft(user.uid, chatId));
+    return watchMuted(user.uid, (ids) => setMutedState(ids.has(chatId)));
+  }, [chatId, user]);
+
+  const forwardTo = async (target: string) => {
+    const list = forwarding || [];
+    setForwarding(null);
+    setSelected(null);
+    if (!user) return;
+    const name = getUserDisplayName(profile as UserProfile) || user.displayName || 'Anonymous';
+    try {
+      const skipped = await forwardMessages(target, user.uid, name, list);
+      if (skipped) setUploadError(`Не переслано файлов: ${skipped}. Скачайте их и отправьте заново.`);
+    } catch (err) {
+      console.warn('forward:', err);
+      setUploadError('Не удалось переслать сообщение');
+    }
   };
 
   const handleSend = async (e: React.FormEvent) => {
@@ -826,7 +863,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
 
           <div className="flex-1 min-w-0">
             <h2 className="font-medium text-[#1a1a1a] dark:text-white transition-colors truncate">
-              {isGroup ? (currentChat.groupName || 'Групповой чат') : (otherUser ? <UserName user={otherUser} /> : 'Переписка')}
+              {isGroup ? (currentChat.groupName || 'Групповой чат') : (otherUser ? <UserName user={otherUser} /> : isSaved(chatId) ? 'Избранное' : 'Переписка')}
             </h2>
             <NetworkTitle>
             <AnimatePresence mode="wait">
@@ -935,7 +972,22 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
                       О группе
                     </button>
                   )}
-                  {!isGroup && (
+                  {[
+                    { label: 'Поиск', run: () => setSearching(true) },
+                    {
+                      label: muted ? 'Включить уведомления' : 'Выключить уведомления',
+                      run: () => user && void setMuted(user.uid, chatId, !muted).catch((e) => setUploadError(`Не удалось: ${e.message}`)),
+                    },
+                  ].map((entry) => (
+                    <button
+                      key={entry.label}
+                      onClick={(e) => { e.stopPropagation(); setShowMenu(false); entry.run(); }}
+                      className="w-full text-left px-4 py-3 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-[#222] border-b border-gray-100 dark:border-[#2a2a2a]"
+                    >
+                      {entry.label}
+                    </button>
+                  ))}
+                  {!isGroup && !isSaved(chatId) && (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -1002,6 +1054,21 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
           onJump={jumpToPin}
           onUnpin={(id) => void unpinMessage(chatId, id).catch(console.warn)}
         />
+      )}
+
+      {searching && (
+        <SearchBar
+          messages={messages.filter((m) => !hidden.has(m.id))}
+          onJump={jumpToMessage}
+          onMore={messages.length >= messageLimit ? () => { skipScrollRef.current = true; setLimitState({ chatId, n: messageLimit + 500 }); } : undefined}
+          onClose={() => setSearching(false)}
+        />
+      )}
+      {forwarding && user && <ForwardDialog uid={user.uid} onClose={() => setForwarding(null)} onPick={(id) => void forwardTo(id)} />}
+      {selected && chosen.length > 0 && (
+        <button type="button" onClick={() => setForwarding(chosen)} className="absolute top-[84px] left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full bg-blue-500 text-white text-sm shadow-md">
+          Переслать
+        </button>
       )}
 
       {/* Messages */}
@@ -1127,9 +1194,26 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
                   ) : msg.type === 'image' || msg.type === 'file' ? (
                     <FileMessage message={msg} chatId={chatId} isMe={isMe} />
                   ) : (
-                    <span className="whitespace-pre-wrap [overflow-wrap:anywhere]"><LinkifiedText text={msg.text || ''} /></span>
+                    <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.forwardedFrom && <span className="block text-[11px] italic opacity-70">Переслано от {msg.forwardedFrom}</span>}<LinkifiedText text={msg.text || ''} /></span>
                   )}
                   {embed && <LinkEmbedCard embed={embed} className="mt-2" />}
+                  {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5 mb-3">
+                      {REACTIONS.map((emoji) => {
+                        const who = Object.entries(msg.reactions!).filter(([, v]) => v === emoji);
+                        return who.length ? (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); void toggleReaction(chatId, msg, user!.uid, emoji).catch(console.warn); }}
+                            className={cn('px-2 py-0.5 rounded-full text-xs bg-gray-500/20', msg.reactions![user!.uid] === emoji && 'ring-1 ring-blue-500')}
+                          >
+                            {emoji} {who.length}
+                          </button>
+                        ) : null;
+                      })}
+                    </div>
+                  )}
                   {/* Пустое место под время: если в последней строке текста нет места, время уходит на новую строку */}
                   {inlineMeta && <span aria-hidden="true" className={cn("inline-block h-0 select-none", isMe ? (msg.editedAt ? "w-[88px]" : "w-14") : (msg.editedAt ? "w-[72px]" : "w-10"))} />}
                   <div className={cn(
@@ -1344,6 +1428,24 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
             x={ctxMenu.x}
             y={ctxMenu.y}
             items={ctxMenu.items}
+            header={ctxMenu.msg && ctxMenu.msg.type !== 'system' && (
+              <div className="flex gap-1 px-2 pb-1">
+                {REACTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className="w-8 h-8 rounded-full text-lg hover:bg-black/10 dark:hover:bg-white/15"
+                    onClick={() => {
+                      const target = ctxMenu.msg!;
+                      setCtxMenu(null);
+                      void toggleReaction(chatId, target, user!.uid, emoji).catch(() => setUploadError('Не удалось поставить реакцию'));
+                    }}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
             onClose={() => setCtxMenu(null)}
           />
         )}

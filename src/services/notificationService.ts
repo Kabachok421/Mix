@@ -35,6 +35,7 @@ class NotificationService {
   private inAppNotificationListeners: Array<(notif: InAppNotification) => void> = [];
 
   private androidPermission: NotificationPermission = 'denied';
+  public muted = new Set<string>(); // чаты с выключенными уведомлениями
   public pushActive = false; // телефон получает push: постоянная служба и свои уведомления не нужны
   private openChat: ((chatId: string) => void) | null = null;
 
@@ -390,6 +391,7 @@ class NotificationService {
     onOpenChat: (chatId: string) => void;
   }) {
     const { chatId, senderName, senderAvatar, text, isCurrentChatActive, onOpenChat } = params;
+    if (this.muted.has(chatId)) return;
 
     const isWindowFocused = typeof document !== 'undefined' && document.hasFocus() && !document.hidden;
 

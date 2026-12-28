@@ -3,6 +3,8 @@ import { useAuth } from './hooks/useAuth';
 import { useTheme } from './hooks/useTheme';
 import Login from './components/Login';
 import ChatList from './components/ChatList';
+import { watchTurn } from './lib/iceServers';
+import { isSaved, watchMuted } from './services/features';
 import { registerPush } from './services/pushService';
 import { Snow } from './components/Snow';
 import { NetworkTitle } from './components/NetworkTitle';
@@ -65,6 +67,8 @@ export default function App() {
   }, [activeChatId]);
 
   useEffect(() => (user?.uid ? watchConnection(user.uid) : undefined), [user?.uid]);
+  useEffect(() => (user?.uid ? watchTurn() : undefined), [user?.uid]);
+  useEffect(() => (user?.uid ? watchMuted(user.uid, (ids) => (notificationService.muted = ids)) : undefined), [user?.uid]);
 
   // Android: фоновая работа, пока пользователь вошёл в аккаунт
   useEffect(() => {
@@ -311,7 +315,7 @@ export default function App() {
         chatId={activeChatId || undefined}
         myId={user.uid}
         paused={showSettings || showCreateGroup || showChangelog || showMiniProfile}
-        peerId={activeChatId && !activeChatId.startsWith('group_') ? activeChatId.split('_').find((id) => id !== user.uid) : null}
+        peerId={activeChatId && !activeChatId.startsWith('group_') && !isSaved(activeChatId) ? activeChatId.split('_').find((id) => id !== user.uid) : null}
       />
 
       <AnimatePresence>
