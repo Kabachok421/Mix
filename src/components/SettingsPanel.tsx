@@ -13,6 +13,7 @@ import { Avatar } from './Avatar';
 import { isAndroidApp } from '../lib/platform';
 import { App as CapApp } from '@capacitor/app';
 import { isSnowSeason, useSnowEnabled } from '../lib/snowSetting';
+import { deleteAccount } from '../services/deleteAccount';
 import { useUpdater } from '../hooks/useUpdater';
 import { cn } from '../lib/utils';
 
@@ -223,6 +224,16 @@ export default function SettingsPanel({ theme, setTheme, isAdmin, onClose, onOpe
                     <BannerSettings />
                     <SetupProfile onComplete={onClose} fullPage={false} />
                   </div>
+                  <button
+                    type="button"
+                    className="mt-6 w-full py-3 rounded-2xl text-sm font-medium text-red-500 border border-red-500/30"
+                    onClick={() => {
+                      if (prompt('Аккаунт будет удалён навсегда. Впишите УДАЛИТЬ для подтверждения') !== 'УДАЛИТЬ') return;
+                      deleteAccount().catch((e) => alert(e.message));
+                    }}
+                  >
+                    Удалить аккаунт
+                  </button>
                 </>
               )}
 

@@ -6,6 +6,21 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.fragment.app.FragmentActivity;
+
+import com.getcapacitor.JSArray;
+
+import java.io.File;
+import java.io.InputStream;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
 import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
@@ -67,8 +82,97 @@ public class MixNativePlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void authenticate(PluginCall call) {
+        FragmentActivity activity = (FragmentActivity) getActivity();
+        activity.runOnUiThread(() -> {
+            BiometricPrompt prompt = new BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            call.resolve();
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int code, CharSequence message) {
+                            call.reject(message.toString());
+                        }
+                    });
+            try {
+                // The screen lock PIN works when the finger is not recognised
+                prompt.authenticate(new BiometricPrompt.PromptInfo.Builder()
+                        .setTitle("Mix")
+                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK
+                                | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                        .build());
+            } catch (IllegalArgumentException e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void setLocked(PluginCall call) {
+        getContext().getSharedPreferences("mix_push", Context.MODE_PRIVATE)
+                .edit().putString("locked", call.getString("ids", "")).apply();
+        call.resolve();
+    }
+
+    // Copies shared files to the cache: the source app gives access only for a short time
+    private void shareFromIntent(Intent intent) {
+        String action = intent == null ? null : intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        intent.setAction(Intent.ACTION_MAIN);
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        ArrayList<Uri> uris = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri one = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (one != null) uris.add(one);
+        } else {
+            ArrayList<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (many != null) uris.addAll(many);
+        }
+        new Thread(() -> {
+            JSArray files = new JSArray();
+            int index = 0;
+            for (Uri uri : uris) {
+                // Only content from other apps: a file:// address could point to our own private data
+                if (!"content".equals(uri.getScheme())) continue;
+                String name = "file";
+                try (Cursor c = getContext().getContentResolver().query(uri, null, null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        int column = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                        if (column >= 0 && c.getString(column) != null) name = new File(c.getString(column)).getName();
+                    }
+                }
+                File dir = new File(getContext().getCacheDir(), "shared/" + System.currentTimeMillis() + "-" + index++);
+                File target = new File(dir, name);
+                try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+                    if (!dir.mkdirs() && !dir.isDirectory()) continue;
+                    try (OutputStream out = new FileOutputStream(target)) {
+                        byte[] buffer = new byte[65536];
+                        for (int n = in.read(buffer); n > 0; n = in.read(buffer)) out.write(buffer, 0, n);
+                    }
+                } catch (Exception e) {
+                    continue;
+                }
+                JSObject file = new JSObject();
+                file.put("path", Uri.fromFile(target).toString());
+                file.put("name", name);
+                String type = getContext().getContentResolver().getType(uri);
+                file.put("type", type == null ? "application/octet-stream" : type);
+                files.put(file);
+            }
+            JSObject data = new JSObject();
+            data.put("text", text == null ? "" : text);
+            data.put("files", files);
+            notifyListeners("share", data, true);
+        }).start();
+    }
+
     @Override
     public void load() {
+        shareFromIntent(getActivity().getIntent());
         visible = true;
         openFromIntent(getActivity().getIntent());
     }
@@ -76,6 +180,7 @@ public class MixNativePlugin extends Plugin {
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
+        shareFromIntent(intent);
         openFromIntent(intent);
     }
 

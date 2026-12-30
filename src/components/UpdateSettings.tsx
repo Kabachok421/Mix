@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { RefreshCw, Download, RotateCw, CheckCircle2, AlertTriangle, Loader2, Sparkles } from 'lucide-react';
 import { UpdaterApi } from '../hooks/useUpdater';
+import { isBeta, setBeta } from '../lib/beta';
 import { isAndroidApp } from '../lib/platform';
 import { UpdateCalendar } from './UpdateCalendar';
 import { cn } from '../lib/utils';
@@ -119,6 +120,19 @@ export function UpdateSettings({
         </div>
         </>
       )}
+
+      <label className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-gray-200 dark:border-[#333] text-xs font-medium text-gray-700 dark:text-gray-200 cursor-pointer">
+        Получать бета-версии
+        <input
+          type="checkbox"
+          className="w-5 h-5"
+          defaultChecked={isBeta()}
+          onChange={(e) => {
+            setBeta(e.target.checked);
+            updater.check();
+          }}
+        />
+      </label>
 
       <UpdateCalendar />
 

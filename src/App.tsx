@@ -5,6 +5,10 @@ import Login from './components/Login';
 import ChatList from './components/ChatList';
 import { watchTurn } from './lib/iceServers';
 import { isSaved, watchMuted } from './services/features';
+import './lib/beta';
+import { ChatGate } from './components/ChatGate';
+import { ForwardDialog } from './components/ChatExtras';
+import { sendTo, watchShared, type Shared } from './services/share';
 import { registerPush } from './services/pushService';
 import { Snow } from './components/Snow';
 import { NetworkTitle } from './components/NetworkTitle';
@@ -68,6 +72,8 @@ export default function App() {
 
   useEffect(() => (user?.uid ? watchConnection(user.uid) : undefined), [user?.uid]);
   useEffect(() => (user?.uid ? watchTurn() : undefined), [user?.uid]);
+  const [shared, setShared] = useState<Shared | null>(null);
+  useEffect(() => watchShared(setShared), []);
   useEffect(() => (user?.uid ? watchMuted(user.uid, (ids) => (notificationService.muted = ids)) : undefined), [user?.uid]);
 
   // Android: фоновая работа, пока пользователь вошёл в аккаунт
@@ -254,7 +260,9 @@ export default function App() {
           activeChatId ? "flex" : "hidden sm:flex"
         )}>
           {activeChatId ? (
-            <ChatWindow chatId={activeChatId} onClose={() => setActiveChatId(null)} />
+            <ChatGate key={activeChatId} chatId={activeChatId} onClose={() => setActiveChatId(null)}>
+              <ChatWindow chatId={activeChatId} onClose={() => setActiveChatId(null)} />
+            </ChatGate>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-gray-400 dark:text-gray-500 bg-white dark:bg-[#0d0d0d]">
               <motion.div 
@@ -310,6 +318,20 @@ export default function App() {
       </AnimatePresence>
 
       <AndroidUpdatePrompt />
+      {shared && (
+        <ForwardDialog
+          title="Отправить в…"
+          uid={user.uid}
+          onClose={() => setShared(null)}
+          onPick={(id) => {
+            sendTo(id, shared);
+            setShared(null);
+            // Если этот чат уже открыт, он откроется заново и заберёт присланное
+            setActiveChatId(null);
+            setTimeout(() => setActiveChatId(id), 0);
+          }}
+        />
+      )}
       <Snow
         key={activeChatId || 'none'}
         chatId={activeChatId || undefined}

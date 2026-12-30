@@ -32,6 +32,9 @@ public class MixPushService extends FirebaseMessagingService {
         // Visible app shows messages and calls itself; a push for another account is ignored
         if (chatId == null || MixNativePlugin.visible || !user.equals(data.get("to"))) return;
         boolean call = "call".equals(data.get("type"));
+        String locked = getSharedPreferences("mix_push", Context.MODE_PRIVATE).getString("locked", "");
+        boolean hide = !call && java.util.Arrays.asList(locked.split(",")).contains(chatId);
+        String body = hide ? "Новое сообщение" : data.get("body");
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -56,8 +59,8 @@ public class MixPushService extends FirebaseMessagingService {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, call ? CALLS : MESSAGES)
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setContentTitle(data.get("title"))
-                .setContentText(data.get("body"))
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(data.get("body")))
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)

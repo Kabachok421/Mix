@@ -427,6 +427,18 @@ function SnowScene({ chatId, myId, peerId, paused }: Props) {
       g.fill();
     };
 
+    // Открытые окна: снег идёт позади них, поэтому внутри их границ снежинки не рисуются
+    let windows: DOMRect[] = [];
+    let measured = 0;
+    const measure = () => {
+      windows = [...document.querySelectorAll('.fixed[class*="z-"], .fixed[class*="z-"] > *')]
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ el, r }) => r.width > 200 && r.height > 120 &&
+          (el.classList.contains('glass-panel') || r.width < innerWidth - 8 || r.height < innerHeight - 8))
+        .map(({ r }) => r);
+    };
+    const behind = (x: number, y: number) => windows.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom);
+
     let frame = 0;
     let prev = performance.now();
     const loop = (now: number) => {
@@ -452,7 +464,11 @@ function SnowScene({ chatId, myId, peerId, paused }: Props) {
       }
 
       g.fillStyle = snowColor;
-      for (const f of covered ? [] : flakes) {
+      if (now - measured > 120) {
+        measured = now;
+        measure();
+      }
+      for (const f of flakes) {
         f.y += f.v * dt;
         f.x += Math.sin(now / 900 + f.p) * 12 * dt;
         const i = l ? Math.floor((f.x - left) / STEP) : -1;
@@ -462,6 +478,7 @@ function SnowScene({ chatId, myId, peerId, paused }: Props) {
           f.y = -5;
           f.x = Math.random() * w;
         }
+        if (behind(f.x, f.y)) continue;
         g.beginPath();
         g.arc(f.x, f.y, f.r, 0, Math.PI * 2);
         g.fill();

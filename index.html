@@ -4,7 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Mix</title>
-    <style>html { background: #0a0a0a; }</style>
+    <style>
+      html { background: #f5f5f0; color-scheme: light; }
+      html.dark { background: #0a0a0a; color-scheme: dark; }
+      body { color: #1a1a1a; }
+      .dark body { color: #f2f2f2; }
+    </style>
+    <script>
+      // Тема ставится до первой отрисовки, чтобы не было вспышки другого цвета
+      var theme = localStorage.getItem('theme') || (localStorage.getItem('darkMode') === 'true' ? 'dark' : 'light');
+      if (theme !== 'light') document.documentElement.classList.add('dark');
+      if (theme === 'ocean') document.documentElement.classList.add('ocean');
+    </script>
     <meta name="description" content="A sleek, dark-themed real-time messenger with Google authentication and smooth animations." />
     <meta property="og:title" content="Mix" />
     <meta property="og:description" content="A sleek, dark-themed real-time messenger with Google authentication and smooth animations." />
@@ -12,6 +23,21 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Заставка на телефоне: чёрный фон и анимация поверх загружающегося приложения. Нажатие пропускает.
+      if (/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+        var splash = document.createElement('div');
+        splash.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;transition:opacity .4s';
+        splash.innerHTML = '<iframe src="./splash.html" title="Mix" style="width:100%;height:100%;border:0;pointer-events:none"></iframe>';
+        var hide = function () {
+          splash.style.opacity = '0';
+          setTimeout(function () { splash.remove(); }, 400);
+        };
+        splash.onclick = hide;
+        document.body.appendChild(splash);
+        setTimeout(hide, 5800);
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

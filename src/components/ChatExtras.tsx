@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { isSaved, openSaved } from '../services/features';
 import { getUserDisplayName } from '../lib/utils';
+import { FileMessage } from './FileMessage';
 import type { Chat, Message, UserProfile } from '../types';
 
 function Target({ chat, uid, onPick }: { chat: Chat; uid: string; onPick: () => void; key?: string }) {
@@ -17,13 +18,13 @@ function Target({ chat, uid, onPick }: { chat: Chat; uid: string; onPick: () => 
   );
 }
 
-export function ForwardDialog({ uid, onPick, onClose }: { uid: string; onPick: (chatId: string) => void; onClose: () => void }) {
+export function ForwardDialog({ uid, onPick, onClose, title = 'Переслать в…' }: { title?: string; uid: string; onPick: (chatId: string) => void; onClose: () => void }) {
   const [chats, setChats] = useState<Chat[]>([]);
   useEffect(() => chatService.subscribeToChats(uid, setChats), [uid]);
   return (
     <div className="fixed inset-0 z-[250] bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
       <div className="w-full max-w-sm max-h-[70vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#1a1a1a] py-2" onClick={(e) => e.stopPropagation()}>
-        <h3 className="px-5 py-3 font-medium dark:text-white">Переслать в…</h3>
+        <h3 className="px-5 py-3 font-medium dark:text-white">{title}</h3>
         <button type="button" onClick={() => void openSaved(uid).then(onPick)} className="w-full px-5 py-3 text-left text-sm dark:text-white hover:bg-black/5 dark:hover:bg-white/10">
           🔖 Избранное
         </button>
@@ -72,6 +73,52 @@ export function SearchBar({ messages, onJump, onMore, onClose }: {
       {onMore && needle && (
         <button type="button" onClick={onMore} className="w-full py-1 text-xs text-blue-500">Искать в более ранних сообщениях</button>
       )}
+    </div>
+  );
+}
+
+export function MediaDialog({ messages, chatId, myId, onMore, onClose }: {
+  messages: Message[];
+  chatId: string;
+  myId: string;
+  onMore?: () => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<'photo' | 'file' | 'link'>('photo');
+  const list = [...messages].reverse();
+  const links = list.flatMap((m) => (m.text?.match(/https?:\/\/[^\s<>"]+/g) || []).map((url) => ({ id: m.id + url, url })));
+  const items = list.filter((m) => (tab === 'photo' ? m.type === 'image' : m.type === 'file' || m.type === 'voice'));
+  return (
+    <div className="fixed inset-0 z-[250] bg-black/60 flex items-center justify-center p-3" onClick={onClose}>
+      <div className="w-full max-w-md h-[80vh] flex flex-col rounded-3xl bg-white dark:bg-[#161616] overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1 p-3">
+          {([['photo', 'Фото'], ['file', 'Файлы'], ['link', 'Ссылки']] as const).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setTab(id)} className={`px-3 py-1.5 rounded-full text-sm ${tab === id ? 'bg-blue-500 text-white' : 'text-gray-600 dark:text-gray-300'}`}>
+              {label}
+            </button>
+          ))}
+          <button type="button" aria-label="Закрыть" onClick={onClose} className="ml-auto p-2 text-gray-400"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {tab === 'link' ? (
+            links.map((l) => (
+              <a key={l.id} href={l.url} target="_blank" rel="noreferrer" className="block text-sm text-blue-500 break-all">{l.url}</a>
+            ))
+          ) : (
+            items.map((m) =>
+              m.p2p || m.type === 'file' ? (
+                <div key={m.id} className="rounded-2xl p-2 bg-black/5 dark:bg-white/10 dark:text-white"><FileMessage message={m} chatId={chatId} isMe={m.senderId === myId} /></div>
+              ) : m.type === 'voice' ? (
+                <audio key={m.id} controls src={m.url} className="w-full" />
+              ) : (
+                <img key={m.id} src={m.url} alt="" className="w-full rounded-2xl" />
+              )
+            )
+          )}
+          {!(tab === 'link' ? links.length : items.length) && <p className="text-center text-sm text-gray-400 py-8">Здесь пока пусто</p>}
+          {onMore && <button type="button" onClick={onMore} className="w-full py-2 text-sm text-blue-500">Загрузить более ранние</button>}
+        </div>
+      </div>
     </div>
   );
 }

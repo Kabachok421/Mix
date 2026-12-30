@@ -19,6 +19,8 @@ const ApkInstaller = registerPlugin<ApkInstallerPlugin>('ApkInstaller');
 
 const CHECK_EVERY_MS = 30 * 60 * 1000;
 
+import { isBeta } from '../lib/beta';
+
 export function installAndroidUpdater() {
   if (!isAndroidApp()) return;
 
@@ -26,11 +28,15 @@ export function installAndroidUpdater() {
     getInstalledVersion: async () => (await App.getInfo()).version,
 
     fetchReleases: async () => {
-      const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=20`, {
+      const beta = isBeta();
+      const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases${beta ? '?per_page=20' : '/latest'}`, {
         headers: { Accept: 'application/vnd.github+json' },
       });
+      if (res.status === 404) return [];
       if (!res.ok) throw new Error(`GitHub ответил ${res.status}`);
-      return res.json();
+      const data = await res.json();
+      // Поиск APK пропускает пререлизы, поэтому для бета-канала пометку снимаем
+      return beta ? data.map((r: object) => ({ ...r, prerelease: false })) : [data];
     },
 
     download: async (url, fileName, onProgress) => {

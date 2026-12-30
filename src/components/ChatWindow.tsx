@@ -29,7 +29,10 @@ import { FileMessage } from './FileMessage';
 import TypingIndicator from './TypingIndicator';
 import { calls } from '../services/callService';
 import { GroupCallButtons } from './GroupCallButtons';
-import { ForwardDialog, SearchBar } from './ChatExtras';
+import { takeShared } from '../services/share';
+import { isLocked, toggleLock } from '../lib/chatLock';
+import { isAndroidApp } from '../lib/platform';
+import { ForwardDialog, MediaDialog, SearchBar } from './ChatExtras';
 import { REACTIONS, toggleReaction, watchMuted, setMuted, getDraft, setDraft, isSaved, forwardMessages } from '../services/features';
 import { setBlocked, watchBlocked } from '../services/blockService';
 import { MessageStatusIndicator } from './MessageStatusIndicator';
@@ -56,6 +59,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
   const [showMenu, setShowMenu] = useState(false);
   const [blocked, setBlockedState] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState(false);
   const [muted, setMutedState] = useState(false);
   const [forwarding, setForwarding] = useState<Message[] | null>(null);
   const draftChatRef = useRef('');
@@ -452,6 +456,7 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
 
   useEffect(() => {
     setSearching(false);
+    setMediaOpen(false);
     setForwarding(null);
     if (!user) return;
     draftChatRef.current = chatId;
@@ -625,6 +630,17 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
       }
     }
   };
+
+  // Присланное через «Поделиться»: файлы попадают во вложения, отправить остаётся кнопкой
+  useEffect(() => {
+    void takeShared(chatId)
+      .then((s) => {
+        if (!s) return;
+        if (s.files.length) addFiles(s.files);
+        if (s.text) setInput(s.text);
+      })
+      .catch(() => setUploadError('Не удалось прочитать присланный файл'));
+  }, [chatId]);
 
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     const items = e.clipboardData?.items;
@@ -974,6 +990,10 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
                   )}
                   {[
                     { label: 'Поиск', run: () => setSearching(true) },
+                    { label: 'Вложения', run: () => setMediaOpen(true) },
+                    ...(isAndroidApp()
+                      ? [{ label: isLocked(chatId) ? 'Убрать вход по отпечатку' : 'Вход по отпечатку', run: () => void toggleLock(chatId).then((ok) => !ok && setUploadError('Отпечаток не подтверждён. Проверьте, настроена ли блокировка экрана.')) }]
+                      : []),
                     {
                       label: muted ? 'Включить уведомления' : 'Выключить уведомления',
                       run: () => user && void setMuted(user.uid, chatId, !muted).catch((e) => setUploadError(`Не удалось: ${e.message}`)),
@@ -1062,6 +1082,15 @@ export default function ChatWindow({ chatId, onClose }: ChatWindowProps) {
           onJump={jumpToMessage}
           onMore={messages.length >= messageLimit ? () => { skipScrollRef.current = true; setLimitState({ chatId, n: messageLimit + 500 }); } : undefined}
           onClose={() => setSearching(false)}
+        />
+      )}
+      {mediaOpen && user && (
+        <MediaDialog
+          messages={messages.filter((m) => !hidden.has(m.id))}
+          chatId={chatId}
+          myId={user.uid}
+          onMore={messages.length >= messageLimit ? () => { skipScrollRef.current = true; setLimitState({ chatId, n: messageLimit + 500 }); } : undefined}
+          onClose={() => setMediaOpen(false)}
         />
       )}
       {forwarding && user && <ForwardDialog uid={user.uid} onClose={() => setForwarding(null)} onPick={(id) => void forwardTo(id)} />}

@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('mixUpdater', {
   check: () => ipcRenderer.send('updater:check'),
   download: () => ipcRenderer.send('updater:download'),
   restart: () => ipcRenderer.send('updater:restart'),
+  setBeta: (on) => ipcRenderer.send('updater:beta', !!on),
 });
 
 // Настройки приложения (запуск вместе с Windows)

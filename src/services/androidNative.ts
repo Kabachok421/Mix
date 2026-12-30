@@ -12,6 +12,9 @@ interface MixNativePlugin {
   startBackground(options?: { call: boolean }): Promise<void>;
   stopBackground(): Promise<void>;
   pushToken(): Promise<{ token: string }>;
+  authenticate(): Promise<void>;
+  setLocked(options: { ids: string }): Promise<void>;
+  addListener(event: 'share', cb: (data: import('./share').Shared) => void): Promise<PluginListenerHandle>;
   setPushUser(options: { uid: string }): Promise<void>;
   addListener(event: 'open', cb: (data: { chatId: string }) => void): Promise<PluginListenerHandle>;
 }

@@ -49,3 +49,11 @@ export async function forwardMessages(chatId: string, uid: string, name: string,
   }
   return skipped;
 }
+
+// Закреплённые и архивные чаты: личная настройка, общая для всех устройств
+export interface ChatPrefs { pinned: string[]; archived: string[] }
+const prefsRef = (uid: string) => doc(db, 'users', uid, 'private', 'chatPrefs');
+export const watchPrefs = (uid: string, cb: (p: ChatPrefs) => void) =>
+  onSnapshot(prefsRef(uid), (s) => cb({ pinned: s.data()?.pinned || [], archived: s.data()?.archived || [] }), (e) => console.warn('prefs:', e));
+export const togglePref = (uid: string, key: keyof ChatPrefs, chatId: string, on: boolean) =>
+  setDoc(prefsRef(uid), { [key]: on ? arrayUnion(chatId) : arrayRemove(chatId) }, { merge: true });

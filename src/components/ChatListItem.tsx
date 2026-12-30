@@ -11,6 +11,7 @@ import { UserStatus } from './UserStatus';
 import { MessageStatusIndicator } from './MessageStatusIndicator';
 import { Users } from 'lucide-react';
 import { motion } from 'motion/react';
+import { isLocked } from '../lib/chatLock';
 import { getDraft, isSaved } from '../services/features';
 
 interface ChatListItemProps {
@@ -187,6 +188,8 @@ export default function ChatListItem({ chat, otherUser, isActive, onClick }: Cha
                 <motion.span animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.4 }} className="w-1 h-1 bg-blue-500 rounded-full" />
               </span>
             </div>
+          ) : isLocked(chat.id) ? (
+            <span className="truncate text-gray-400">🔒 Чат защищён</span>
           ) : !isActive && user && getDraft(user.uid, chat.id) ? (
             <span className="truncate text-gray-400"><span className="text-red-500">Черновик: </span>{getDraft(user.uid, chat.id)}</span>
           ) : lastText && lastText !== 'Chat started' ? (

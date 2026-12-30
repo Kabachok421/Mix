@@ -98,6 +98,24 @@ if (!man.includes('.MixPushService')) {
 }
 write(manPath, man);
 
+// «Поделиться в Mix» и вход по отпечатку
+let shareMan = read(manPath);
+if (!shareMan.includes('android.intent.action.SEND')) {
+  if (!shareMan.includes('</activity>')) fail('в AndroidManifest.xml нет </activity>');
+  write(manPath, shareMan.replace('</activity>', `    <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>`));
+}
+const bioGradle = path.join(appDir, 'build.gradle');
+const bio = read(bioGradle);
+if (!bio.includes('androidx.biometric')) {
+  write(bioGradle, bio.replace(/^dependencies\s*\{/m, "dependencies {\n    implementation 'androidx.biometric:biometric:1.1.0'"));
+}
+
 // Приём push-уведомлений (Firebase Cloud Messaging)
 const appGradle = path.join(appDir, 'build.gradle');
 let gradle = read(appGradle);

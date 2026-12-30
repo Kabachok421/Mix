@@ -94,6 +94,14 @@ function initUpdater(opts = {}) {
   ipcMain.on('updater:download', (e) => fromMain(e) && startDownload());
   ipcMain.on('updater:restart', (e) => fromMain(e) && restartToUpdate());
 
+  // Бета-канал: предлагать и Pre-release. Понижать версию при выключении не нужно.
+  ipcMain.on('updater:beta', (e, on) => {
+    if (!fromMain(e) || !autoUpdater || autoUpdater.allowPrerelease === !!on) return;
+    autoUpdater.allowPrerelease = !!on;
+    autoUpdater.allowDowngrade = false;
+    checkNow(false);
+  });
+
   const api = { getState: () => state, checkNow, restart: restartToUpdate };
 
   // В режиме разработки (не установленная версия) обновлять нечего
