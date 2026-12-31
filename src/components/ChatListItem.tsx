@@ -142,8 +142,8 @@ export default function ChatListItem({ chat, otherUser, isActive, onClick }: Cha
         onClick();
       }}
       className={cn(
-        "flex items-center gap-4 p-4 transition-all border-b border-gray-100/50 dark:border-gray-800/30 hover:bg-gray-50 dark:hover:bg-[#1a1a1a]",
-        isActive && "bg-white dark:bg-[#1a1a1a] shadow-[0_4px_15px_rgba(0,0,0,0.05)] dark:shadow-[0_4px_25px_rgba(0,0,0,0.3)] z-10 border-transparent",
+        "w-full flex items-center gap-4 p-4 transition-colors border-b border-gray-100/50 dark:border-gray-800/30 hover:bg-gray-50 dark:hover:bg-[#1a1a1a]",
+        isActive && "border-transparent",
         isUnread && "bg-blue-50/40 dark:bg-blue-950/20"
       )}
     >
